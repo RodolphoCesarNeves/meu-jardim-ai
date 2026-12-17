@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_theme.dart';
@@ -9,7 +8,6 @@ import '../../plants/domain/plant.dart';
 import '../data/gemini_plant_analyzer.dart';
 import '../data/plant_analysis_history.dart';
 import '../domain/plant_analysis.dart';
-import '../../../firebase/firebase_runtime_config.dart';
 
 class DiagnosisPage extends ConsumerStatefulWidget {
   const DiagnosisPage({super.key, this.imagePath, this.plant});
@@ -94,10 +92,6 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
       setState(() => _error = 'Tire uma foto ou escolha uma imagem antes de analisar.');
       return;
     }
-    if (!FirebaseRuntimeConfig.isConfigured || Firebase.apps.isEmpty) {
-      setState(() => _error = 'O Firebase ainda não foi configurado. Conclua a configuração do projeto para habilitar o Gemini.');
-      return;
-    }
     setState(() { _analyzing = true; _error = null; _analysis = null; });
     try {
       final result = await GeminiPlantAnalyzer().analyze(
@@ -119,7 +113,7 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Não foi possível concluir a análise. Verifique sua conexão e a configuração do Firebase. Detalhe: $e');
+      if (mounted) setState(() => _error = 'Não foi possível concluir a análise. Detalhe: $e');
     } finally {
       if (mounted) setState(() => _analyzing = false);
     }
@@ -219,7 +213,7 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Resultado do Gemini', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const Text('Resultado da análise', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Text(result.commonName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
         Text(result.scientificName, style: const TextStyle(fontStyle: FontStyle.italic)),
