@@ -1,0 +1,16 @@
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+
+class PlantPhotoStorage {
+  Future<String> persist(String sourcePath, String plantId) async {
+    final source = File(sourcePath);
+    if (!await source.exists()) throw FileSystemException('Foto de origem não encontrada', sourcePath);
+    final directory = await getApplicationDocumentsDirectory();
+    final photos = Directory('${directory.path}/plant_photos');
+    await photos.create(recursive: true);
+    final extension = sourcePath.contains('.') ? sourcePath.split('.').last : 'jpg';
+    final safeId = plantId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final destination = '${photos.path}/${safeId}_${DateTime.now().microsecondsSinceEpoch}.$extension';
+    return (await source.copy(destination)).path;
+  }
+}

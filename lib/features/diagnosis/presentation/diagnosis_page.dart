@@ -1,78 +1,253 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../plants/data/plant_providers.dart';
+import '../../plants/domain/plant.dart';
+import '../data/gemini_plant_analyzer.dart';
+import '../data/plant_analysis_history.dart';
+import '../domain/plant_analysis.dart';
+import '../../../firebase/firebase_runtime_config.dart';
 
-class DiagnosisPage extends StatefulWidget {
-  const DiagnosisPage({super.key, this.imagePath});
+class DiagnosisPage extends ConsumerStatefulWidget {
+  const DiagnosisPage({super.key, this.imagePath, this.plant});
   final String? imagePath;
+  final Plant? plant;
+
   @override
-  State<DiagnosisPage> createState() => _DiagnosisPageState();
+  ConsumerState<DiagnosisPage> createState() => _DiagnosisPageState();
 }
 
-class _DiagnosisPageState extends State<DiagnosisPage> {
-  bool _markers = true;
+class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
+  String? _imagePath;
   String _watering = 'Não tenho certeza';
-  final Set<int> _checked = {};
+  final _observations = TextEditingController();
+  bool _analyzing = false;
+  String? _error;
+  PlantAnalysis? _analysis;
+  List<PlantAnalysis> _history = const [];
 
-  Widget _photo() {
-    final path = widget.imagePath;
-    if (path != null && File(path).existsSync()) {
-      return Image.file(File(path), fit: BoxFit.cover, width: double.infinity);
+  @override
+  void initState() {
+    super.initState();
+    _imagePath = widget.imagePath ?? widget.plant?.imagePath;
+    _loadHistory();
+  }
+
+  @override
+  void dispose() {
+    _observations.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadHistory() async {
+    final id = widget.plant?.id;
+    if (id == null) return;
+    try {
+      final items = await PlantAnalysisHistory().load(id);
+      if (mounted) setState(() => _history = items);
+    } catch (_) {
+      // A falha ao carregar o histórico não impede uma nova avaliação.
     }
-    return const ColoredBox(
-      color: AppColors.moss,
-      child: Center(child: Icon(Icons.local_florist, color: AppColors.emerald, size: 90)),
+  }
+
+  Future<void> _pick(ImageSource source) async {
+    try {
+      final image = await ImagePicker().pickImage(source: source, imageQuality: 88, maxWidth: 1800);
+      if (image != null && mounted) {
+        setState(() {
+          _imagePath = image.path;
+          _analysis = null;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Não foi possível obter a foto: $e');
+    }
+  }
+
+  Future<void> _photoOptions() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(children: [
+          ListTile(
+            leading: const Icon(Icons.camera_alt),
+            title: const Text('Tirar foto'),
+            onTap: () { Navigator.pop(ctx); _pick(ImageSource.camera); },
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library),
+            title: const Text('Escolher da galeria'),
+            onTap: () { Navigator.pop(ctx); _pick(ImageSource.gallery); },
+          ),
+        ]),
+      ),
     );
+  }
+
+  Future<void> _analyze() async {
+    final path = _imagePath;
+    if (path == null) {
+      setState(() => _error = 'Tire uma foto ou escolha uma imagem antes de analisar.');
+      return;
+    }
+    if (!FirebaseRuntimeConfig.isConfigured || Firebase.apps.isEmpty) {
+      setState(() => _error = 'O Firebase ainda não foi configurado. Conclua a configuração do projeto para habilitar o Gemini.');
+      return;
+    }
+    setState(() { _analyzing = true; _error = null; _analysis = null; });
+    try {
+      final result = await GeminiPlantAnalyzer().analyze(
+        imagePath: path,
+        knownName: widget.plant?.name,
+        scientificName: widget.plant?.scientificName,
+        environment: widget.plant == null ? null : widget.plant!.environment.name,
+        lastWatering: _watering,
+        observations: _observations.text.trim(),
+      );
+      if (widget.plant != null) {
+        await PlantAnalysisHistory().save(widget.plant!.id, result);
+        await ref.read(plantStoreProvider).update(widget.plant!.copyWith(health: result.healthScore));
+      }
+      if (mounted) {
+        setState(() {
+          _analysis = result;
+          if (widget.plant != null) _history = [result, ..._history].take(30).toList();
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Não foi possível concluir a análise. Verifique sua conexão e a configuração do Firebase. Detalhe: $e');
+    } finally {
+      if (mounted) setState(() => _analyzing = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Avaliação da planta')),
-    body: ListView(padding: const EdgeInsets.all(18), children: [
-      const Text('Fotografia selecionada', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-      SizedBox(
-        height: 230,
-        child: Stack(children: [
-          Positioned.fill(child: ClipRRect(borderRadius: BorderRadius.circular(18), child: _photo())),
-          if (_markers) const Positioned(left: 70, top: 55, child: CircleAvatar(backgroundColor: AppColors.amber, child: Text('1'))),
-          if (_markers) const Positioned(right: 65, bottom: 40, child: CircleAvatar(backgroundColor: AppColors.amber, child: Text('2'))),
-        ]),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
+        children: [
+          const Text('Fotografia da planta', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          if (_imagePath != null && File(_imagePath!).existsSync())
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.file(File(_imagePath!), height: 230, fit: BoxFit.cover),
+            )
+          else
+            Container(
+              height: 180,
+              decoration: BoxDecoration(color: AppColors.moss, borderRadius: BorderRadius.circular(18)),
+              child: const Icon(Icons.local_florist, color: AppColors.emerald, size: 80),
+            ),
+          OutlinedButton.icon(
+            onPressed: _photoOptions,
+            icon: const Icon(Icons.add_a_photo),
+            label: Text(_imagePath == null ? 'Tirar foto ou escolher da galeria' : 'Trocar foto'),
+          ),
+          const SizedBox(height: 12),
+          const Text('Contexto para a análise', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          const Text('Quando você regou esta planta pela última vez?'),
+          DropdownButtonFormField<String>(
+            value: _watering,
+            items: const ['Hoje', 'Há 2–3 dias', 'Há cerca de uma semana', 'Há mais de uma semana', 'Não tenho certeza']
+                .map((value) => DropdownMenuItem(value: value, child: Text(value)))
+                .toList(),
+            onChanged: (value) => setState(() => _watering = value ?? _watering),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _observations,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Observações (opcional)',
+              hintText: 'Ex.: folhas amareladas, manchas, presença de insetos...',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: _analyzing ? null : _analyze,
+            icon: _analyzing
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.auto_awesome),
+            label: Text(_analyzing ? 'Analisando imagem...' : 'Analisar com Gemini'),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Card(child: ListTile(
+              leading: const Icon(Icons.info_outline, color: AppColors.amber),
+              title: const Text('Não foi possível analisar'),
+              subtitle: Text(_error!),
+            )),
+          ],
+          if (_analysis != null) ...[
+            const SizedBox(height: 18),
+            _analysisCard(_analysis!),
+            if (widget.plant == null) FilledButton.icon(
+              onPressed: () => Navigator.pop(context, _analysis),
+              icon: const Icon(Icons.check),
+              label: const Text('Usar identificação no cadastro'),
+            ),
+          ],
+          if (_history.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const Text('Histórico de análises', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ..._history.map((item) => ListTile(
+              leading: const Icon(Icons.history),
+              title: Text('Saúde estimada: ${item.healthScore}%'),
+              subtitle: Text('${item.commonName} • confiança: ${item.identificationConfidence}%'),
+            )),
+          ],
+          const SizedBox(height: 12),
+          const Text(
+            'A avaliação é visual e orientativa. Não substitui exame presencial nem confirmação de doenças por profissional habilitado.',
+            style: TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+        ],
       ),
-      TextButton(
-        onPressed: () => setState(() => _markers = !_markers),
-        child: Text(_markers ? 'Ocultar marcações ilustrativas' : 'Mostrar marcações ilustrativas'),
-      ),
-      const Card(
-        child: ListTile(
-          leading: Icon(Icons.info_outline, color: AppColors.amber),
-          title: Text('Análise por IA ainda não disponível'),
-          subtitle: Text('Esta versão não enviou a foto para um modelo de visão. Não há identificação de espécie nem diagnóstico de doença. As marcações são apenas exemplos visuais.'),
-        ),
-      ),
-      const Text('Contexto para uma avaliação futura', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 8),
-      const Text('Quando você regou esta planta pela última vez?'),
-      DropdownButtonFormField<String>(
-        value: _watering,
-        items: const ['Hoje', 'Há 2–3 dias', 'Há cerca de uma semana', 'Há mais de uma semana', 'Não tenho certeza']
-            .map((value) => DropdownMenuItem(value: value, child: Text(value)))
-            .toList(),
-        onChanged: (value) => setState(() => _watering = value ?? _watering),
-      ),
-      const SizedBox(height: 16),
-      const Text('Checklist de observação', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      const Text('Registre observações visuais antes de aplicar qualquer tratamento.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-      _step(0, 'Verificar se o substrato está seco ou encharcado'),
-      _step(1, 'Observar manchas, pragas ou danos nas folhas'),
-      _step(2, 'Inspecionar caule e drenagem do vaso'),
-      FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Concluir observação')),
-    ]),
+    ),
   );
 
-  Widget _step(int id, String label) => CheckboxListTile(
-    value: _checked.contains(id),
-    onChanged: (value) => setState(() => value == true ? _checked.add(id) : _checked.remove(id)),
-    title: Text(label),
-    controlAffinity: ListTileControlAffinity.leading,
+  Widget _analysisCard(PlantAnalysis result) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Resultado do Gemini', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Text(result.commonName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+        Text(result.scientificName, style: const TextStyle(fontStyle: FontStyle.italic)),
+        Text('Confiança na identificação: ${result.identificationConfidence}%'),
+        const SizedBox(height: 12),
+        Text('Saúde visual estimada: ${result.healthScore}%', style: const TextStyle(fontWeight: FontWeight.bold)),
+        LinearProgressIndicator(value: result.healthScore / 100),
+        _resultList('Sinais observados', result.observedSigns),
+        _resultList('Possíveis problemas (hipóteses)', result.possibleIssues),
+        _resultList('Cuidados recomendados', result.careRecommendations),
+        const SizedBox(height: 8),
+        Text(result.uncertainty, style: const TextStyle(color: AppColors.muted)),
+      ]),
+    ),
+  );
+
+  Widget _resultList(String title, List<String> values) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+      if (values.isEmpty) const Text('Nenhuma informação conclusiva retornada.')
+      else ...values.map((value) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('•  '),
+          Expanded(child: Text(value)),
+        ]),
+      )),
+    ]),
   );
 }

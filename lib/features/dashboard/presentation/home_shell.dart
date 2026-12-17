@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../plants/data/plant_providers.dart';
 import '../../plants/domain/plant.dart';
-import '../../diagnosis/presentation/diagnosis_page.dart';
 import '../../reminders/presentation/reminders_page.dart';
 import 'plant_detail_page.dart';
 import 'add_plant_page.dart';
@@ -28,7 +27,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       body: SafeArea(child: IndexedStack(index: index, children: pages)),
       floatingActionButton: FloatingActionButton(
         backgroundColor: AppColors.emerald,
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DiagnosisPage())),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddPlantPage())),
         child: const Icon(Icons.camera_alt, color: Colors.black),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,

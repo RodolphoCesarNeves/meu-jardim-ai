@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../plants/domain/plant.dart';
 import '../../plants/data/plant_providers.dart';
 import 'edit_plant_page.dart';
+import '../../diagnosis/presentation/diagnosis_page.dart';
 
 class PlantDetailPage extends ConsumerWidget {
   const PlantDetailPage({super.key, required this.plant});
@@ -53,12 +55,10 @@ class PlantDetailPage extends ConsumerWidget {
         ),
       ],
     ),
-    body: ListView(padding: const EdgeInsets.all(18), children: [
-      Container(
-        height: 180,
-        decoration: BoxDecoration(color: AppColors.moss, borderRadius: BorderRadius.circular(18)),
-        child: const Icon(Icons.local_florist, color: AppColors.emerald, size: 80),
-      ),
+    body: SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 32), children: [
+      ClipRRect(borderRadius: BorderRadius.circular(18), child: SizedBox(height: 190, child: plant.imagePath != null && File(plant.imagePath!).existsSync()
+        ? Image.file(File(plant.imagePath!), fit: BoxFit.cover, width: double.infinity)
+        : const ColoredBox(color: AppColors.moss, child: Center(child: Icon(Icons.local_florist, color: AppColors.emerald, size: 80))))),
       Text(plant.scientificName, style: const TextStyle(color: AppColors.muted, fontStyle: FontStyle.italic)),
       Card(
         child: Padding(
@@ -84,7 +84,11 @@ class PlantDetailPage extends ConsumerWidget {
           ListTile(leading: const Icon(Icons.history, color: AppColors.muted), title: Text(plant.overdueDays > 0 ? 'Atraso informado: ${plant.overdueDays} dias' : 'Sem atraso registrado')),
         ]),
       ),
-      const Card(child: ListTile(title: Text('Diagnóstico por IA'), subtitle: Text('A integração ainda não está conectada. Não há diagnóstico real desta planta.'))),
-    ]),
+      FilledButton.icon(
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DiagnosisPage(plant: plant))),
+        icon: const Icon(Icons.auto_awesome),
+        label: const Text('Analisar planta com Gemini'),
+      ),
+    ])), 
   );
 }
