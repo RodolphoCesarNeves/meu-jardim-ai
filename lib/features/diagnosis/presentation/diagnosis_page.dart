@@ -24,7 +24,6 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
   String? _imagePath;
   String _watering = 'Não tenho certeza';
   final _observations = TextEditingController();
-  final Set<int> _checked = {};
   bool _analyzing = false;
   String? _error;
   PlantAnalysis? _analysis;
