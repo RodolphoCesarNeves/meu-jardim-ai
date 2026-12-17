@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../plants/domain/plant.dart';
 import '../../plants/data/plant_providers.dart';
 import 'edit_plant_page.dart';
+import '../../diagnosis/presentation/diagnosis_page.dart';
 
 class PlantDetailPage extends ConsumerWidget {
   const PlantDetailPage({super.key, required this.plant});
@@ -83,7 +84,11 @@ class PlantDetailPage extends ConsumerWidget {
           ListTile(leading: const Icon(Icons.history, color: AppColors.muted), title: Text(plant.overdueDays > 0 ? 'Atraso informado: ${plant.overdueDays} dias' : 'Sem atraso registrado')),
         ]),
       ),
-      const Card(child: ListTile(title: Text('Diagnóstico por IA'), subtitle: Text('A integração ainda não está conectada. Não há diagnóstico real desta planta.'))),
+      FilledButton.icon(
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DiagnosisPage(plant: plant))),
+        icon: const Icon(Icons.auto_awesome),
+        label: const Text('Analisar planta com Gemini'),
+      ),
     ])), 
   );
 }
