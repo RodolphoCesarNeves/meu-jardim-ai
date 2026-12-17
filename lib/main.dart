@@ -11,7 +11,9 @@ Future<void> main() async {
   if (FirebaseRuntimeConfig.isConfigured) {
     await Firebase.initializeApp(options: FirebaseRuntimeConfig.androidOptions);
     await FirebaseAppCheck.instance.activate(
-      providerAndroid: kReleaseMode ? AndroidProvider.playIntegrity : AndroidProvider.debug,
+      providerAndroid: kReleaseMode
+          ? const AndroidPlayIntegrityProvider()
+          : const AndroidDebugProvider(),
     );
   }
   runApp(const ProviderScope(child: MeuJardimApp()));
