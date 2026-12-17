@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
@@ -53,12 +54,10 @@ class PlantDetailPage extends ConsumerWidget {
         ),
       ],
     ),
-    body: ListView(padding: const EdgeInsets.all(18), children: [
-      Container(
-        height: 180,
-        decoration: BoxDecoration(color: AppColors.moss, borderRadius: BorderRadius.circular(18)),
-        child: const Icon(Icons.local_florist, color: AppColors.emerald, size: 80),
-      ),
+    body: SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 32), children: [
+      ClipRRect(borderRadius: BorderRadius.circular(18), child: SizedBox(height: 190, child: plant.imagePath != null && File(plant.imagePath!).existsSync()
+        ? Image.file(File(plant.imagePath!), fit: BoxFit.cover, width: double.infinity)
+        : const ColoredBox(color: AppColors.moss, child: Center(child: Icon(Icons.local_florist, color: AppColors.emerald, size: 80))))),
       Text(plant.scientificName, style: const TextStyle(color: AppColors.muted, fontStyle: FontStyle.italic)),
       Card(
         child: Padding(
@@ -85,6 +84,6 @@ class PlantDetailPage extends ConsumerWidget {
         ]),
       ),
       const Card(child: ListTile(title: Text('Diagnóstico por IA'), subtitle: Text('A integração ainda não está conectada. Não há diagnóstico real desta planta.'))),
-    ]),
+    ])), 
   );
 }
