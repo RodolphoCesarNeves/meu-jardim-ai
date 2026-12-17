@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../plants/domain/plant.dart';
+import '../../plants/data/plant_photo_storage.dart';
 
 class EditPlantPage extends StatefulWidget {
   const EditPlantPage({super.key, required this.plant});
@@ -19,6 +21,7 @@ class _EditPlantPageState extends State<EditPlantPage> {
   late DateTime _since;
   late final Set<String> _substrates;
   String? _photoPath;
+  bool _saving = false;
   static const _options = [
     'Cactos e suculentas',
     'Fibra de coco / turfa',
@@ -49,12 +52,17 @@ class _EditPlantPageState extends State<EditPlantPage> {
   }
 
   Future<void> _photo() async {
+    await showModalBottomSheet<void>(context: context, builder: (ctx) => SafeArea(child: Wrap(children: [
+      ListTile(leading: const Icon(Icons.camera_alt), title: const Text('Tirar foto'), onTap: () { Navigator.pop(ctx); _pick(ImageSource.camera); }),
+      ListTile(leading: const Icon(Icons.photo_library), title: const Text('Escolher da galeria'), onTap: () { Navigator.pop(ctx); _pick(ImageSource.gallery); }),
+    ])));
+  }
+
+  Future<void> _pick(ImageSource source) async {
     try {
-      final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85);
-      if (image != null) setState(() => _photoPath = image.path);
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível abrir a galeria.')));
-    }
+      final image = await ImagePicker().pickImage(source: source, imageQuality: 88, maxWidth: 1800);
+      if (image != null && mounted) setState(() => _photoPath = image.path);
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao obter foto: $e'))); }
   }
 
   Future<void> _date() async {
@@ -67,32 +75,42 @@ class _EditPlantPageState extends State<EditPlantPage> {
     if (value != null) setState(() => _since = value);
   }
 
-  void _save() {
-    if (!_form.currentState!.validate()) return;
+  Future<void> _save() async {
+    if (!_form.currentState!.validate() || _saving) return;
+    setState(() => _saving = true);
     final method = switch (_method) {
       'Hidroponia' => GrowingMethod.hydroponic,
       'Semi-hidroponia' => GrowingMethod.semiHydroponic,
       _ => GrowingMethod.soil,
     };
+    try {
+    var savedPhoto = widget.plant.imagePath;
+    if (_photoPath != null && _photoPath != widget.plant.imagePath && await File(_photoPath!).exists()) {
+      savedPhoto = await PlantPhotoStorage().persist(_photoPath!, widget.plant.id);
+    }
     final updated = widget.plant.copyWith(
       environment: _environment == 'Interno' ? PlantEnvironment.indoor : PlantEnvironment.outdoor,
       method: method,
       potSize: _potSize.text.trim(),
       potType: _pot,
       substrates: _substrates.toList(),
-      imagePath: _photoPath,
+      imagePath: savedPhoto,
       createdAt: _since,
     );
-    Navigator.pop(context, updated);
+    if (mounted) Navigator.pop(context, updated);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível salvar a foto: $e')));
+    } finally { if (mounted) setState(() => _saving = false); }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Editar Planta')),
-    body: Form(
+    body: SafeArea(child: Form(
       key: _form,
-      child: ListView(padding: const EdgeInsets.all(18), children: [
+      child: ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 32), children: [
         OutlinedButton.icon(onPressed: _photo, icon: const Icon(Icons.add_a_photo), label: Text(_photoPath == null ? 'Alterar foto' : 'Foto selecionada')),
+        if (_photoPath != null && File(_photoPath!).existsSync()) Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.file(File(_photoPath!), height: 170, fit: BoxFit.cover))),
         Text(widget.plant.name, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
         Text(widget.plant.scientificName, style: const TextStyle(color: AppColors.muted)),
         _dropdown('Ambiente', _environment, ['Interno', 'Externo'], (v) => setState(() => _environment = v)),
@@ -114,10 +132,10 @@ class _EditPlantPageState extends State<EditPlantPage> {
         Row(children: [
           Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar'))),
           const SizedBox(width: 8),
-          Expanded(child: FilledButton(onPressed: _save, child: const Text('Salvar alterações'))),
+          Expanded(child: FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Salvando...' : 'Salvar alterações'))),
         ]),
       ]),
-    ),
+    )),
   );
 
   Widget _dropdown(String label, String value, List<String> values, ValueChanged<String> change) => Column(
