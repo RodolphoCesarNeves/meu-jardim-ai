@@ -159,7 +159,7 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Configurações')),
-    body: const ListView(children: [
+    body: ListView(children: [
       ListTile(leading: Icon(Icons.person), title: Text('Perfil')),
       ListTile(leading: Icon(Icons.notifications), title: Text('Notificações')),
       ListTile(leading: Icon(Icons.info), title: Text('Sobre')),
