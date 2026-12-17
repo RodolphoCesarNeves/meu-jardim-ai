@@ -26,8 +26,7 @@ jobs:
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android .
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Configure plant launcher icon\n        run: bash tool/configure_android_icon.sh\n\n      - name: Install dependencies\n        run: flutter pub get
 
       - name: Format Dart sources
         run: dart format .
