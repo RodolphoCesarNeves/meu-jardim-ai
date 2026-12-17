@@ -73,7 +73,7 @@ class DashboardPage extends StatelessWidget {
         TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlantsPage(plants: plants, loading: loading))), child: const Text('Ver tudo')),
       ]),
       SizedBox(
-        height: 235,
+        height: 260,
         child: loading
             ? const Center(child: CircularProgressIndicator())
             : plants.isEmpty
@@ -108,11 +108,11 @@ class DashboardPage extends StatelessWidget {
                                   child: const Center(child: Icon(Icons.local_florist, color: AppColors.emerald, size: 45)),
                                 ),
                                 const SizedBox(height: 8),
-                                Text(plant.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                Text(plant.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
                                 Text(plant.scientificName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
                                 Text('Saúde ${plant.health}%', style: TextStyle(color: plant.health < 35 ? AppColors.danger : AppColors.emerald)),
                                 const Spacer(),
-                                Text(plant.nextTask, maxLines: 2, style: const TextStyle(fontSize: 11)),
+                                Text(plant.nextTask, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
                                 Text(plant.overdueDays > 0 ? '${plant.overdueDays} dias de atraso' : 'Em dia', style: const TextStyle(color: AppColors.amber, fontSize: 11)),
                               ]),
                             ),
