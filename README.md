@@ -1,96 +1,80 @@
 # Meu Jardim AI 🌿
 
-Aplicativo Flutter para gestão de jardins, acompanhamento da saúde vegetal e diagnóstico assistido por IA.
+Aplicativo Flutter Android para cadastro e acompanhamento de plantas, com base preparada para diagnóstico assistido por IA.
 
-> MVP inicial: a interface e os fluxos demonstrativos são uma base de desenvolvimento. A inferência de IA, persistência entre sessões, clima, sensores e notificações de produção ainda precisam de integrações reais. Resultados de demonstração não são diagnósticos botânicos.
+## Estado atual (v0.2.0)
+**Implementado nesta versão**
+- Dashboard e navegação inferior.
+- Lista de plantas com dados iniciais demonstrativos.
+- Cadastro manual com validação de nome.
+- Persistência local dos registros em SharedPreferences (JSON versionado por chave).
+- Operações de adicionar, editar e excluir plantas.
+- Metadados de cultivo: ambiente, método, tamanho/tipo de vaso, substratos, foto local e data de cadastro.
+- Diagnóstico visual separado de diagnóstico real: a tela informa que IA ainda não está conectada.
+- Checklist de observação e captura/seleção de imagem.
+- Testes unitários de serialização, persistência, CRUD e widget inicial.
+- Workflow de CI para formatação, análise, testes e APK release.
 
-## Funcionalidades da base
-- Tema escuro e navegação inferior com Painel, Plantas, Câmera, Lembretes e Configurações.
-- Painel com alertas, cards de plantas e atalhos de clima/sensores.
-- Cadastro inteligente por câmera/galeria e cadastro manual.
-- Fluxo visual de análise, fotografia, marcações e resultados ilustrativos.
-- Calibração da última rega e checklist de tratamento demonstrativo.
-- Detalhes, perspectiva de recuperação, edição e linha do tempo.
-- Formulários para ambiente, cultivo, vaso, substratos e data.
+## Limitações conhecidas
+- A lista inicial é composta por dados de demonstração. O cadastro novo é salvo localmente no dispositivo.
+- SharedPreferences atende ao MVP; antes de grandes volumes, histórico complexo ou sincronização multi-dispositivo, migrar para SQLite/Drift com migrações.
+- Foto é armazenada como caminho local; não há backup ou sincronização de arquivo.
+- Não existe inferência de IA, identificação de espécie, diagnóstico fitossanitário, previsão de recuperação, sensor ou clima conectado.
+- Lembretes ainda são estáticos; agendamento e notificações locais não estão implementados.
+- Cadastro por câmera/galeria abre o fluxo de observação, mas não cria automaticamente uma planta por IA.
 
 ## Arquitetura
-Feature-first com separação progressiva de Clean Architecture:
-
+Feature-first:
 ```
 lib/
   app/                         composição da aplicação
   core/theme/                  tema e design tokens
   features/
-    dashboard/presentation/     painel, detalhes e edição
-    plants/domain/              entidade Plant
-    plants/data/                dados demonstrativos
-    diagnosis/domain/            contrato de diagnóstico
-    diagnosis/presentation/     fluxo visual de diagnóstico
-    reminders/presentation/     lembretes
-test/                           testes automatizados
-assets/images/                  ícone
-android/                        configuração Android
+    dashboard/presentation/     painel, detalhes e formulários
+    plants/domain/              entidade Plant e serialização
+    plants/data/                dados iniciais, store e providers
+    diagnosis/presentation/     observação fotográfica
+    diagnosis/domain/            contrato de resultado futuro
+    reminders/presentation/     tela inicial de lembretes
+test/                           testes unitários e widget
 ```
 
-Presentation contém telas; Domain contém entidades e contratos; Data contém fontes e repositórios; Core concentra infraestrutura. Riverpod é usado para injeção de dependências e estado (ProviderScope configurado). A navegação atual usa Navigator; go_router está disponível para evolução. image_picker suporta seleção/captura de imagens.
+- Presentation: telas e componentes Flutter.
+- Domain: entidade e contrato de domínio.
+- Data: armazenamento local, fonte demonstrativa e providers Riverpod.
+- Persistência: SharedPreferences com serialização JSON; falhas de leitura são reportadas e os dados iniciais são exibidos como fallback.
+- Navegação: Navigator (go_router poderá ser introduzido quando houver mais rotas).
 
-## IA e segurança
-A integração prevista utiliza backend autenticado. Enviar imagem e contexto (ambiente, método, substrato e histórico), retornando espécie provável, confiança, achados com coordenadas normalizadas, severidade, hipóteses alternativas, ações e limitações. Não embutir chaves no APK. Implementar consentimento, validação de MIME/tamanho, rate limit, retenção mínima e logs sem dados pessoais. IA é apoio, não substituto de agrônomo ou botânico.
+## Segurança e IA
+Não embutir segredos ou chaves de provedores no APK. A integração de IA deve passar por backend autenticado, com consentimento explícito para envio de fotos, validação de MIME/tamanho, rate limit e política de retenção. O retorno deve incluir confiança, hipóteses alternativas, severidade e limitações. IA deve apoiar triagem, não substituir agrônomo/botânico.
 
-## Fluxograma
-```mermaid
-flowchart TD
-  A[Painel Meu Jardim] --> B[Plantas]
-  A --> C[Lembretes]
-  A --> D[Configurações]
-  A --> E[Câmera]
-  B --> F[Detalhes]
-  F --> G[Editar planta]
-  E --> H[Capturar ou escolher foto]
-  H --> I[Analisando]
-  I --> J[Resultado do diagnóstico]
-  J --> K[Calibrar rega]
-  J --> L[Plano de tratamento]
-  L --> M[Concluir etapas / Rediagnosticar]
-  M --> I
-```
-
-## Requisitos e instalação
-- Flutter stable (Dart 3.4+), Android SDK e platform-tools.
-- Dispositivo Android ou emulador.
+## Instalação e execução
+Requisitos: Flutter stable, Dart compatível com `pubspec.yaml`, Android SDK e dispositivo/emulador.
 
 ```bash
 flutter doctor -v
 flutter pub get
-dart run flutter_launcher_icons
 dart format .
 flutter analyze
 flutter test
 flutter run
 ```
 
-APK release:
+APK:
 ```bash
 flutter build apk --release
 ```
 Saída: `build/app/outputs/flutter-apk/app-release.apk`.
 
 ## CI
-O workflow `.github/workflows/android-ci.yml` instala Flutter, valida formatação, executa análise e testes, constrói APK release e publica o APK como artifact. Pull requests para main também acionam a pipeline.
+O workflow `.github/workflows/android-ci.yml` gera o scaffold Android, instala dependências, formata os fontes, executa análise estática e testes, constrói o APK release e publica o artifact por 14 dias. A compilação não equivale a assinatura de distribuição: keystore de release deve ser fornecida em segredo e nunca versionada.
 
-## Ícone
-Origem: `assets/images/app_icon.png`. Gerar recursos Android:
-```bash
-dart run flutter_launcher_icons
-```
-Para adaptive icon refinado, preferir foreground PNG transparente separado e testar a safe-zone em launchers distintos.
+## Próximas evoluções
+1. Migrar persistência para SQLite/Drift e adicionar exportação/backup.
+2. Persistir lembretes e tarefas com agendamento de notificações.
+3. Conectar backend de IA para identificação e triagem de sintomas.
+4. Regras de rega por espécie, clima, vaso, substrato e histórico.
+5. Clima e sensores BLE/MQTT após definição do hardware.
+6. Testes de integração e acessibilidade em dispositivos reais.
 
-## Roadmap
-1. Persistência SQLite/Drift, migrações e repositórios.
-2. CRUD completo de plantas, fotos, planos e tarefas.
-3. Backend e modelo de visão multimodal.
-4. Regras de rega/adubação por espécie, vaso, clima e histórico.
-5. Notificações, clima e sensores BLE/MQTT.
-6. Testes de integração, golden tests, acessibilidade e LGPD.
-
-Não versionar chaves, keystores, fotografias privadas ou dados de localização. Definir licença antes da distribuição.
+Não versionar chaves, keystores, fotografias privadas ou dados de localização.
