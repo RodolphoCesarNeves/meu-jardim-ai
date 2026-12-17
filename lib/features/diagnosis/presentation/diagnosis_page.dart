@@ -28,7 +28,7 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Avaliação da planta')),
-    body: ListView(padding: const EdgeInsets.all(18), children: [
+    body: SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 32), children: [
       const Text('Fotografia selecionada', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
       SizedBox(
         height: 230,
@@ -66,7 +66,7 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
       _step(1, 'Observar manchas, pragas ou danos nas folhas'),
       _step(2, 'Inspecionar caule e drenagem do vaso'),
       FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Concluir observação')),
-    ]),
+    ])),
   );
 
   Widget _step(int id, String label) => CheckboxListTile(
