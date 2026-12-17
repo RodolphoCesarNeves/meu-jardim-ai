@@ -1,0 +1,17 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:meu_jardim_ai/main.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('renders dashboard and navigation', (tester) async {
+    await tester.pumpWidget(const ProviderScope(child: MeuJardimApp()));
+    await tester.pumpAndSettle();
+    expect(find.text('MEU JARDIM'), findsOneWidget);
+    expect(find.text('Plantas'), findsWidgets);
+    expect(find.text('Sensores de solo'), findsOneWidget);
+  });
+}
