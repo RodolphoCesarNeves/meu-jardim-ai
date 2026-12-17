@@ -62,7 +62,7 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
       _dropdown('Método de cultivo',_method,['Solo','Hidroponia','Semi-hidroponia'],(v)=>setState(()=>_method=v)),
       _dropdown('Tipo de vaso',_pot,['Cerâmica','Plástico','Cimento','Autoirrigável'],(v)=>setState(()=>_pot=v)),
       const SizedBox(height:12),const Text('Substratos',style:TextStyle(fontWeight:FontWeight.bold)),
-      Wrap(spacing:6,children:_substrateOptions.map((s)=>FilterChip(label:Text(s),selected:_substrates.contains(s),onSelected:(v)=>setState(()=>v?_substrates.add(s):_substrates.remove(s))).toList()),
+      Wrap(spacing:6,children:_substrateOptions.map((s)=>FilterChip(label:Text(s),selected:_substrates.contains(s),onSelected:(v)=>setState(()=>v?_substrates.add(s):_substrates.remove(s)))).toList()),
       const SizedBox(height:20),FilledButton.icon(onPressed:_saving?null:_save,icon:_saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save),label:Text(_saving?'Salvando...':'Cadastrar planta')),
     ]))));
   Widget _dropdown(String label,String value,List<String> values,ValueChanged<String> change)=>DropdownButtonFormField<String>(
