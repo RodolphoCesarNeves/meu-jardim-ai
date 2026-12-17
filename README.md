@@ -2,6 +2,9 @@
 
 Aplicativo Flutter Android para cadastro e acompanhamento de plantas, com base preparada para diagnóstico assistido por IA.
 
+**Identificador Android/Firebase:** `com.rodolpho.meujardimai`  
+**Projeto Firebase:** `meu-jardim-ai`
+
 ## Estado atual (v0.2.0)
 **Implementado nesta versão**
 - Dashboard e navegação inferior.
