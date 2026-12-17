@@ -191,6 +191,11 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
           if (_analysis != null) ...[
             const SizedBox(height: 18),
             _analysisCard(_analysis!),
+            if (widget.plant == null) FilledButton.icon(
+              onPressed: () => Navigator.pop(context, _analysis),
+              icon: const Icon(Icons.check),
+              label: const Text('Usar identificação no cadastro'),
+            ),
           ],
           if (_history.isNotEmpty) ...[
             const SizedBox(height: 18),
