@@ -44,6 +44,78 @@ jobs:
       - name: Unit and widget tests
         run: flutter test --reporter expanded
 
+      - name: Configure release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_FILE: ${{ secrets.ANDROID_KEYSTORE_FILE }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_KEYSTORE_FILE; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+
+          KEYSTORE_PATH="$RUNNER_TEMP/$ANDROID_KEYSTORE_FILE"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+
+          cat > android/key.properties <<EOF
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=$KEYSTORE_PATH
+          EOF
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          if not gradle_file.exists():
+              raise SystemExit("Expected Kotlin Gradle file android/app/build.gradle.kts was not generated.")
+
+          source = gradle_file.read_text()
+          if "import java.util.Properties" not in source:
+              source = "import java.io.FileInputStream\\nimport java.util.Properties\\n\\n" + source
+
+          marker = "android {"
+          if marker not in source:
+              raise SystemExit("Could not find android block in build.gradle.kts.")
+
+          signing_setup = """android {
+              val keystoreProperties = Properties()
+              val keystorePropertiesFile = rootProject.file("key.properties")
+              if (!keystorePropertiesFile.exists()) {
+                  throw GradleException("Release keystore properties are missing.")
+              }
+              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+
+              signingConfigs {
+                  create("release") {
+                      keyAlias = keystoreProperties["keyAlias"] as String
+                      keyPassword = keystoreProperties["keyPassword"] as String
+                      storeFile = file(keystoreProperties["storeFile"] as String)
+                      storePassword = keystoreProperties["storePassword"] as String
+                  }
+              }
+          """
+          source = source.replace(marker, signing_setup, 1)
+
+          debug_signing = 'signingConfig = signingConfigs.getByName("debug")'
+          if debug_signing not in source:
+              raise SystemExit("Could not find generated release debug-signing assignment.")
+          source = source.replace(
+              debug_signing,
+              'signingConfig = signingConfigs.getByName("release")',
+              1,
+          )
+          gradle_file.write_text(source)
+          PY
+
       - name: Build release APK
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
