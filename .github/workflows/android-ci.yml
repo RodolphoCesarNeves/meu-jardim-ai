@@ -80,7 +80,7 @@ jobs:
 
           source = gradle_file.read_text()
           if "import java.util.Properties" not in source:
-              source = "import java.io.FileInputStream\\nimport java.util.Properties\\n\\n" + source
+              source = "import java.io.FileInputStream\nimport java.util.Properties\n\n" + source
 
           marker = "android {"
           if marker not in source:
