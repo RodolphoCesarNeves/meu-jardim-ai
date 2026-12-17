@@ -1,103 +1,108 @@
 # Meu Jardim AI 🌿
 
-Aplicativo Flutter Android para cadastro e acompanhamento de plantas, com base preparada para diagnóstico assistido por IA.
+Aplicativo Flutter Android para cadastro e acompanhamento de plantas, com análise visual multimodal por IA.
 
-**Identificador Android/Firebase:** `com.rodolpho.meujardimai`  
-**Projeto Firebase:** `meu-jardim-ai`
-
-## Estado atual (v0.2.0)
-**Implementado nesta versão**
-- Dashboard e navegação inferior.
-- Lista de plantas com dados iniciais demonstrativos.
-- Cadastro manual com validação de nome.
-- Persistência local dos registros em SharedPreferences (JSON versionado por chave).
-- Operações de adicionar, editar e excluir plantas.
-- Metadados de cultivo: ambiente, método, tamanho/tipo de vaso, substratos, foto local e data de cadastro.
-- Integração de análise visual com Gemini via Firebase AI Logic, condicionada à configuração do projeto Firebase.
-- App Check no Android (Play Integrity em release e provider debug durante desenvolvimento).
-- Histórico local de até 30 análises por planta, com saúde visual estimada e alertas de incerteza.
-- Checklist de observação e captura/seleção de imagem.
-- Testes unitários de serialização, persistência, CRUD e widget inicial.
-- Workflow de CI para formatação, análise, testes e APK release.
-
-## Limitações conhecidas
-- A lista inicial é composta por dados de demonstração. O cadastro novo é salvo localmente no dispositivo.
-- SharedPreferences atende ao MVP; antes de grandes volumes, histórico complexo ou sincronização multi-dispositivo, migrar para SQLite/Drift com migrações.
-- Foto é armazenada como caminho local; não há backup ou sincronização de arquivo.
-- A análise Gemini só funciona depois de configurar o projeto Firebase, habilitar Firebase AI Logic e cadastrar App Check. A pontuação de saúde é estimativa visual, não diagnóstico fitossanitário.
-- Lembretes ainda são estáticos; agendamento e notificações locais não estão implementados.
-- Cadastro por câmera/galeria abre o fluxo de observação, mas não cria automaticamente uma planta por IA.
+**Pacote Android:** `com.rodolpho.meujardimai`
 
 ## Arquitetura
-Feature-first:
-```
-lib/
-  app/                         composição da aplicação
-  core/theme/                  tema e design tokens
-  features/
-    dashboard/presentation/     painel, detalhes e formulários
-    plants/domain/              entidade Plant e serialização
-    plants/data/                dados iniciais, store e providers
-    diagnosis/presentation/     observação fotográfica
-    diagnosis/domain/            contrato de resultado futuro
-    reminders/presentation/     tela inicial de lembretes
-test/                           testes unitários e widget
-```
 
-- Presentation: telas e componentes Flutter.
-- Domain: entidade e contrato de domínio.
-- Data: armazenamento local, fonte demonstrativa e providers Riverpod.
-- Persistência: SharedPreferences com serialização JSON; falhas de leitura são reportadas e os dados iniciais são exibidos como fallback.
-- Navegação: Navigator (go_router poderá ser introduzido quando houver mais rotas).
+- **Android:** Flutter, Riverpod e armazenamento local atual.
+- **API de análise:** Cloudflare Worker (projeto em `worker/`).
+- **IA:** Gemini Developer API, chamada exclusivamente pelo Worker.
+- **Segredos:** a chave Gemini fica no secret `GEMINI_API_KEY` do Cloudflare. Nunca é incluída no APK ou no repositório.
+- **Distribuição:** APK release assinado e GitHub Actions / GitHub Releases.
 
-## Segurança e IA
-Não embutir segredos ou chaves de provedores no APK. A integração de IA deve passar por backend autenticado, com consentimento explícito para envio de fotos, validação de MIME/tamanho, rate limit e política de retenção. O retorno deve incluir confiança, hipóteses alternativas, severidade e limitações. IA deve apoiar triagem, não substituir agrônomo/botânico.
+O aplicativo não inicializa Firebase para executar análise. Firebase AI Logic, App Check e Play Integrity não fazem parte do caminho da análise de plantas.
 
-## Configuração Firebase AI Logic + Gemini
+## Configuração da API (uma única vez)
 
-1. Crie um projeto no [Firebase Console](https://console.firebase.google.com/) e registre o aplicativo Android com o applicationId gerado pelo Flutter.
-2. Em **AI Services > AI Logic**, inicie a configuração e escolha Gemini Developer API. Habilite o serviço Firebase AI Logic.
-3. Em **App Check**, registre o app Android. Use o provider Debug somente no desenvolvimento; em release, configure Play Integrity e aplique enforcement depois de validar as métricas.
-4. Copie os valores da configuração Android do Firebase para os secrets do repositório GitHub:
-   - `FIREBASE_API_KEY`
-   - `FIREBASE_APP_ID`
-   - `FIREBASE_MESSAGING_SENDER_ID`
-   - `FIREBASE_PROJECT_ID`
-   - `FIREBASE_STORAGE_BUCKET` (opcional)
-5. Execute o workflow Android CI novamente. Os valores são injetados com `--dart-define`; não versionar `google-services.json`, chaves Gemini nem arquivos com credenciais.
-6. No build local, forneça os mesmos `--dart-define`. Sem esses valores, o aplicativo inicia normalmente, mas a análise Gemini informa que o Firebase ainda não está configurado.
-
-A tela envia a fotografia selecionada ao Gemini após ação explícita do usuário. A imagem tem limite de 15 MB e o retorno é tratado como JSON. O histórico local mantém até 30 avaliações por planta. O resultado inclui confiança, sinais observados, hipóteses e incertezas; a pontuação de saúde é apenas uma estimativa visual, não um diagnóstico. Não aplicar fertilizantes ou pesticidas automaticamente com base apenas na resposta da IA.
-
-Documentação oficial: [Firebase AI Logic](https://firebase.google.com/docs/ai-logic) e [análise de imagens](https://firebase.google.com/docs/ai-logic/analyze-images).
-
-## Instalação e execução
-Requisitos: Flutter stable, Dart compatível com `pubspec.yaml`, Android SDK e dispositivo/emulador.
+1. Crie uma chave no Google AI Studio: https://aistudio.google.com/app/apikey
+2. Crie uma conta Cloudflare: https://dash.cloudflare.com/ e abra Workers & Pages.
+3. No computador, instale Node.js 22 ou superior.
+4. No terminal, entre na pasta `worker` do repositório e execute:
 
 ```bash
-flutter doctor -v
+npm install
+npx wrangler login
+npx wrangler secret put GEMINI_API_KEY
+npm test
+npx wrangler deploy
+```
+
+Quando `wrangler secret put` solicitar, cole a chave do Google AI Studio no terminal. Não a envie pelo chat, não a coloque no código e não a salve no GitHub.
+
+5. Copie a URL `https://...` exibida após o deploy. Teste `https://SUA-URL/health`: deve retornar `status: ok` e `ai: true`.
+6. No GitHub, abra Settings > Secrets and variables > Actions > New repository secret. Crie `PLANT_AI_API_URL` com a URL base do Worker (sem caminho `/v1/analyze-plant`).
+7. Execute novamente o workflow Android CI. O endereço é injetado no APK como configuração pública; não é uma credencial.
+
+O plano gratuito do Workers tem cotas e limites (incluindo 100 mil requisições por dia e 10 ms de CPU por invocação, conforme a documentação vigente). A cota da Gemini API é separada e pode mudar por modelo, região e nível de uso. Gratuito não significa ilimitado. Consulte:
+- https://developers.cloudflare.com/workers/platform/limits/
+- https://ai.google.dev/gemini-api/docs
+
+## Endpoint
+
+`POST /v1/analyze-plant`
+
+JSON de entrada:
+- `imageBase64`: imagem Base64.
+- `mimeType`: `image/jpeg`, `image/png` ou `image/webp`.
+- contexto opcional: `knownName`, `scientificName`, `environment`, `lastWatering`, `observations`.
+
+Resposta:
+```json
+{
+  "data": {
+    "commonName": "Jiboia",
+    "scientificName": "Epipremnum aureum",
+    "identificationConfidence": 90,
+    "healthScore": 80,
+    "observedSigns": [],
+    "possibleIssues": [],
+    "careRecommendations": [],
+    "uncertainty": "Avaliação visual orientativa."
+  },
+  "model": "gemini-3.8-flash"
+}
+```
+
+A API limita imagens a 6 MB, valida MIME/base64, aplica timeout e traduz erros de quota, autenticação e indisponibilidade em mensagens compreensíveis. O Worker não armazena imagens nem respostas. Logs não devem conter imagens, chaves ou conteúdo pessoal.
+
+**Proteção contra abuso:** a chave do provedor não é exposta no app. Antes de distribuir publicamente, configure uma regra de rate limiting no Cloudflare para `/v1/analyze-plant` (por IP), monitore o uso e mantenha alertas/limites de consumo no Google AI Studio. Um endpoint público de app móvel não consegue guardar um segredo compartilhado com segurança absoluta; CORS não é autenticação.
+
+## Análise responsável
+
+A IA deve separar sinais observados de hipóteses, informar confiança e incerteza, não inventar sintomas e não prescrever pesticidas, doses químicas ou fertilizantes específicos sem evidência suficiente. O resultado é triagem visual, não diagnóstico fitossanitário nem substituto de profissional.
+
+## Estado funcional
+
+- Dashboard, cadastro, edição e exclusão de plantas.
+- Persistência local em SharedPreferences.
+- Fotos locais.
+- Análise visual encaminhada pelo Worker.
+- Histórico local de até 30 análises por planta.
+- Resultado com identificação provável, confiança, sinais, hipóteses, cuidados e incertezas.
+- Testes de domínio, armazenamento, widget, cliente HTTP e Worker.
+
+Limitações: dados permanecem locais ao dispositivo; não há sincronização ou backup em nuvem das fotos. A cota gratuita da IA pode ser atingida. Notificações de lembretes e testes em aparelho físico ainda precisam de validação.
+
+## Desenvolvimento e testes
+
+```bash
 flutter pub get
 dart format .
 flutter analyze
 flutter test
-flutter run
+cd worker
+npm test
 ```
 
-APK:
+APK local:
 ```bash
-flutter build apk --release
+flutter build apk --release --dart-define=PLANT_AI_API_URL=https://SUA-URL
 ```
-Saída: `build/app/outputs/flutter-apk/app-release.apk`.
 
-## CI
-O workflow `.github/workflows/android-ci.yml` gera o scaffold Android, instala dependências, formata os fontes, executa análise estática e testes, constrói o APK release e publica o artifact por 14 dias. A compilação não equivale a assinatura de distribuição: keystore de release deve ser fornecida em segredo e nunca versionada.
+O GitHub Actions executa testes do Worker, formatação, análise estática, testes Flutter e build assinado. A assinatura usa GitHub Actions Secrets; nunca versione keystore ou senhas.
 
-## Próximas evoluções
-1. Migrar persistência para SQLite/Drift e adicionar exportação/backup.
-2. Persistir lembretes e tarefas com agendamento de notificações.
-3. Conectar backend de IA para identificação e triagem de sintomas.
-4. Regras de rega por espécie, clima, vaso, substrato e histórico.
-5. Clima e sensores BLE/MQTT após definição do hardware.
-6. Testes de integração e acessibilidade em dispositivos reais.
+## Segurança
 
-Não versionar chaves, keystores, fotografias privadas ou dados de localização.
+Não versionar chaves, keystores, fotografias privadas ou dados de localização. Revogue e substitua imediatamente qualquer chave Gemini que tenha sido exposta.
