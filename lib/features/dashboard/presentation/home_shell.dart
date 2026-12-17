@@ -28,7 +28,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       body: SafeArea(child: IndexedStack(index: index, children: pages)),
       floatingActionButton: FloatingActionButton(
         backgroundColor: AppColors.emerald,
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DiagnosisPage())),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddPlantPage())),
         child: const Icon(Icons.camera_alt, color: Colors.black),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
