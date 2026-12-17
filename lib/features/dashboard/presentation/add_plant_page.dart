@@ -5,6 +5,8 @@ import 'package:image_picker/image_picker.dart';
 import '../../plants/data/plant_photo_storage.dart';
 import '../../plants/data/plant_providers.dart';
 import '../../plants/domain/plant.dart';
+import '../../diagnosis/domain/plant_analysis.dart';
+import '../../diagnosis/presentation/diagnosis_page.dart';
 
 class AddPlantPage extends ConsumerStatefulWidget {
   const AddPlantPage({super.key});
@@ -32,6 +34,16 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
     ListTile(leading: const Icon(Icons.camera_alt), title: const Text('Tirar foto'), onTap: () { Navigator.pop(ctx); _pick(ImageSource.camera); }),
     ListTile(leading: const Icon(Icons.photo_library), title: const Text('Escolher da galeria'), onTap: () { Navigator.pop(ctx); _pick(ImageSource.gallery); }),
   ])));
+  Future<void> _identifyWithGemini() async {
+    final result = await Navigator.push<PlantAnalysis>(context, MaterialPageRoute(builder: (_) => DiagnosisPage(imagePath: _photoPath)));
+    if (result != null && mounted) {
+      setState(() {
+        if (_name.text.trim().isEmpty || _name.text == 'Planta') _name.text = result.commonName;
+        if (_species.text.trim().isEmpty || _species.text == 'Não identificada') _species.text = result.scientificName;
+      });
+    }
+  }
+
   Future<void> _save() async {
     if (!_form.currentState!.validate() || _saving) return;
     setState(() => _saving = true);
@@ -53,6 +65,7 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
   Widget build(BuildContext context) => Scaffold(appBar:AppBar(title:const Text('Adicionar planta')),
     body:SafeArea(child:Form(key:_form,child:ListView(padding:const EdgeInsets.fromLTRB(18,18,18,32),children:[
       OutlinedButton.icon(onPressed:_photoOptions,icon:const Icon(Icons.add_a_photo),label:Text(_photoPath==null?'Adicionar foto':'Trocar foto')),
+      OutlinedButton.icon(onPressed:_identifyWithGemini,icon:const Icon(Icons.auto_awesome),label:const Text('Identificar com Gemini')),
       if (_photoPath!=null) Padding(padding:const EdgeInsets.symmetric(vertical:10),child:ClipRRect(borderRadius:BorderRadius.circular(14),child:Image.file(File(_photoPath!),height:170,fit:BoxFit.cover))),
       TextFormField(controller:_name,decoration:const InputDecoration(labelText:'Nome popular *'),validator:(v)=>v==null||v.trim().isEmpty?'Informe o nome da planta.':null),
       TextFormField(controller:_species,decoration:const InputDecoration(labelText:'Espécie / nome científico')),
