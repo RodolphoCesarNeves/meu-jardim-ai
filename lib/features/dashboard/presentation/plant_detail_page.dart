@@ -84,6 +84,6 @@ class PlantDetailPage extends ConsumerWidget {
         ]),
       ),
       const Card(child: ListTile(title: Text('Diagnóstico por IA'), subtitle: Text('A integração ainda não está conectada. Não há diagnóstico real desta planta.'))),
-    ]),
+    ])), 
   );
 }
