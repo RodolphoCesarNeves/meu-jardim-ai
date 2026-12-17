@@ -43,6 +43,7 @@ class _EditPlantPageState extends State<EditPlantPage> {
     _potSize.text = widget.plant.potSize;
     _substrates = {...widget.plant.substrates};
     _since = widget.plant.createdAt ?? DateTime.now();
+    _photoPath = widget.plant.imagePath;
   }
 
   @override
