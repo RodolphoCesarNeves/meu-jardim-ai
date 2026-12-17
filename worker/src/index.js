@@ -17,7 +17,7 @@ Confiança e saúde são inteiros de 0 a 100. Não invente sintomas. Diferencie 
 Contexto: `;
 
 function json(data, status = 200, origin = "*") {
-  return new Response(JSON.stringify(data), {
+  return new Response(status === 204 ? null : JSON.stringify(data), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
@@ -66,7 +66,7 @@ export default {
     const origin = request.headers.get("origin") || "*";
     if (request.method === "OPTIONS") return json({}, 204, origin);
     if (request.method === "GET" && new URL(request.url).pathname === "/health") {
-      return json({ status: "ok", service: "meu-jardim-ai", ai: "configured" in env && Boolean(env.GEMINI_API_KEY) }, 200, origin);
+      return json({ status: "ok", service: "meu-jardim-ai", ai: Boolean(env.GEMINI_API_KEY) }, 200, origin);
     }
     if (request.method !== "POST" || new URL(request.url).pathname !== "/v1/analyze-plant") {
       return json({ error: { code: "NOT_FOUND", message: "Endpoint não encontrado." } }, 404, origin);
