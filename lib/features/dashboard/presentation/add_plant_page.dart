@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:uuid/uuid.dart';
 import '../../plants/data/plant_providers.dart';
 import '../../plants/domain/plant.dart';
 import '../../diagnosis/presentation/diagnosis_page.dart';
@@ -57,7 +56,7 @@ class AddPlantPage extends ConsumerWidget {
               onPressed: () {
                 if (!formKey.currentState!.validate()) return;
                 Navigator.pop(ctx, Plant(
-                  id: const Uuid().v4(),
+                  id: DateTime.now().microsecondsSinceEpoch.toString(),
                   name: name.text.trim(),
                   scientificName: species.text.trim(),
                   health: 100,
