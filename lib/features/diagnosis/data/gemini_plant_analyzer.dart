@@ -25,7 +25,7 @@ class GeminiPlantAnalyzer {
   }) async {
     final file = File(imagePath);
     if (!await file.exists()) {
-      throw const FileSystemException('A foto selecionada não foi encontrada.');
+      throw FileSystemException('A foto selecionada não foi encontrada.', imagePath);
     }
     final bytes = await file.readAsBytes();
     if (bytes.isEmpty) throw const FormatException('A foto está vazia.');
