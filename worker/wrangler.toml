@@ -1,0 +1,7 @@
+name = "meu-jardim-ai-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Modelo multimodal; a chave fica somente em Worker Secrets.
+GEMINI_MODEL = "gemini-3.8-flash"
