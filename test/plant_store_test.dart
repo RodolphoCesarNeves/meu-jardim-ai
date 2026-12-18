@@ -94,6 +94,42 @@ void main() {
     expect(task.intervalDays, 14);
   });
 
+  test('care completion can be undone and restores the previous due date', () {
+    final originalDue = DateTime(2026, 12, 20);
+    final task = PlantCareTask(
+      id: 'reversible',
+      title: 'Regar',
+      intervalDays: 5,
+      nextDueAt: originalDue,
+    );
+    final completed = task.complete(DateTime(2026, 12, 18));
+    expect(completed.isCompleted, isTrue);
+    expect(completed.previousDueAt, originalDue);
+    expect(completed.nextDueAt, DateTime(2026, 12, 23));
+
+    final reopened = completed.reopen();
+    expect(reopened.isCompleted, isFalse);
+    expect(reopened.lastCompletedAt, isNull);
+    expect(reopened.nextDueAt, originalDue);
+    expect(reopened.previousDueAt, isNull);
+  });
+
+  test('one-time care task does not create another due date after completion', () {
+    final planned = DateTime(2026, 12, 20);
+    final task = PlantCareTask(
+      id: 'one-time',
+      title: 'Inspecionar folhas',
+      intervalDays: 7,
+      nextDueAt: planned,
+      plannedStartAt: planned,
+      isRecurring: false,
+    );
+    final completed = task.complete(DateTime(2026, 12, 18));
+    expect(completed.isCompleted, isTrue);
+    expect(completed.nextDueAt, planned);
+    expect(completed.isOverdue, isFalse);
+  });
+
   test('legacy plant JSON remains readable without photo and care fields', () {
     final restored = Plant.fromJson({
       'id': 'legacy', 'name': 'Samambaia', 'health': 70,
