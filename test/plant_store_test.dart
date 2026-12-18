@@ -52,4 +52,56 @@ void main() {
     expect(restored.method, GrowingMethod.semiHydroponic);
     expect(restored.substrates, ['Fibra de coco']);
   });
+
+  test('persists photo collection and recurring care tasks', () async {
+    final store = PlantStore();
+    await store.load();
+    final task = PlantCareTask(
+      id: 'water-1',
+      title: 'Regar',
+      intervalDays: 5,
+      nextDueAt: DateTime(2026, 12, 23),
+      lastCompletedAt: DateTime(2026, 12, 18),
+    );
+    final plant = makePlant('plant-with-care', 'Jiboia').copyWith(
+      imagePath: '/photos/cover.jpg',
+      photos: ['/photos/cover.jpg', '/photos/follow-up.jpg'],
+      careTasks: [task],
+    );
+    await store.add(plant);
+
+    final reloaded = PlantStore();
+    await reloaded.load();
+    final restored = reloaded.plants.firstWhere((item) => item.id == 'plant-with-care');
+    expect(restored.imagePath, '/photos/cover.jpg');
+    expect(restored.allPhotos, ['/photos/cover.jpg', '/photos/follow-up.jpg']);
+    expect(restored.careTasks.single.intervalDays, 5);
+    expect(restored.careTasks.single.nextDueAt, DateTime(2026, 12, 23));
+    expect(restored.careTasks.single.lastCompletedAt, DateTime(2026, 12, 18));
+  });
+
+  test('completing a recurring care task schedules the next interval', () {
+    final completedAt = DateTime(2026, 12, 18, 10);
+    final task = PlantCareTask(
+      id: 'inspect-1',
+      title: 'Inspecionar folhas',
+      intervalDays: 14,
+      nextDueAt: DateTime(2026, 12, 1),
+    ).complete(completedAt);
+
+    expect(task.lastCompletedAt, completedAt);
+    expect(task.nextDueAt, DateTime(2027, 1, 1, 10));
+    expect(task.intervalDays, 14);
+  });
+
+  test('legacy plant JSON remains readable without photo and care fields', () {
+    final restored = Plant.fromJson({
+      'id': 'legacy', 'name': 'Samambaia', 'health': 70,
+      'location': 'Varanda', 'nextTask': 'Regar', 'overdueDays': 2,
+    });
+    expect(restored.photos, isEmpty);
+    expect(restored.careTasks, isEmpty);
+    expect(restored.allPhotos, isEmpty);
+  });
+
 }
