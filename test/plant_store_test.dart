@@ -170,7 +170,7 @@ void main() {
     await store.load();
     final before = store.plants.map((plant) => plant.id).toList();
     expect(
-      () => store.restoreBackup({'format': 'unknown', 'schemaVersion': 99}),
+      store.restoreBackup({'format': 'unknown', 'schemaVersion': 99}),
       throwsFormatException,
     );
     expect(store.plants.map((plant) => plant.id).toList(), before);
