@@ -16,10 +16,10 @@ function providerKey(provider) { return provider.name + ":" + provider.model; }
 export function safeDiagnosticMessage(error) {
   const raw = error && typeof error.message === "string" ? error.message : "Erro sem mensagem.";
   return raw
-    .replace(/Bearer\\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
-    .replace(/((?:api[_-]?key|authorization|token)\\s*[:=]\\s*)[^\\s,;]+/gi, "$1[REDACTED]")
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
+    .replace(/((?:api[_-]?key|authorization|token)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
     .replace(/[A-Za-z0-9+/=_-]{100,}/g, "[REDACTED_LONG_VALUE]")
-    .replace(/[\\r\\n\\t]+/g, " ")
+    .replace(/[\r\n\t]+/g, " ")
     .trim()
     .slice(0, 220);
 }
