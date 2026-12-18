@@ -35,6 +35,31 @@ jobs:
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android .
 
+      - name: Ensure Android internet permission
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.exists():
+              raise SystemExit("AndroidManifest.xml was not generated.")
+
+          source = manifest.read_text()
+          permission = 'android.permission.INTERNET'
+          if permission not in source:
+              source = re.sub(
+                  r'(<manifest\\b[^>]*>)',
+                  r'\\1\\n    <uses-permission android:name="android.permission.INTERNET"/>',
+                  source,
+                  count=1,
+              )
+          if permission not in source:
+              raise SystemExit("Could not add Android INTERNET permission.")
+          manifest.write_text(source)
+          print("Verified Android INTERNET permission for release builds.")
+          PY
+
       - name: Configure plant launcher icon
         run: bash tool/configure_android_icon.sh
 
