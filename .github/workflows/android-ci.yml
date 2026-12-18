@@ -50,26 +50,6 @@ jobs:
           print("Configured Android app compileSdk = 36.")
           PY
 
-      - name: Set Android compile SDK for Android library plugins
-        run: |
-          cat >> android/build.gradle.kts <<'EOF'
-
-          // Configure Android library modules as soon as their plugin is applied,
-          // before AGP reads and locks the compileSdk DSL property.
-          subprojects {
-              plugins.withId("com.android.library") {
-                  // The plugin's own build.gradle may set compileSdk back to 34.
-                  // Override after that project script is evaluated, but before
-                  // Gradle configures tasks and validates AAR metadata.
-                  project.afterEvaluate {
-                      extensions.configure<com.android.build.gradle.LibraryExtension> {
-                          compileSdk = 36
-                      }
-                  }
-              }
-          }
-          EOF
-
       - name: Ensure Android internet permission
         run: |
           python3 - <<'PY'
@@ -97,6 +77,33 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Patch file_picker Android compile SDK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          cache = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
+          candidates = list(cache.glob("file_picker-*/android/build.gradle")) + list(cache.glob("file_picker-*/android/build.gradle.kts"))
+          if not candidates:
+              raise SystemExit("Could not find file_picker Android Gradle script in the pub cache.")
+
+          patched = False
+          for gradle_file in candidates:
+              source = gradle_file.read_text()
+              updated, count = re.subn(
+                  r"(?m)^(\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?)\\d+",
+                  r"\\g<1>36",
+                  source,
+              )
+              if count:
+                  gradle_file.write_text(updated)
+                  print(f"Configured {gradle_file} to compile against Android SDK 36.")
+                  patched = True
+          if not patched:
+              raise SystemExit("file_picker compileSdk declaration was not found; refusing to continue with SDK 34.")
+          PY
 
       - name: Format Dart sources
         run: dart format .
