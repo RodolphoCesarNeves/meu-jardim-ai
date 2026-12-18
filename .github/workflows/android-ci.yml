@@ -69,7 +69,7 @@ jobs:
               if manifest_start < 0 or manifest_end < 0:
                   raise SystemExit("Could not locate the Android manifest root element.")
               permission_line = '    <uses-permission android:name="android.permission.INTERNET"/>'
-              source = source[:manifest_end + 1] + "\\n" + permission_line + source[manifest_end + 1:]
+              source = source[:manifest_end + 1] + "\n" + permission_line + source[manifest_end + 1:]
           if permission not in source:
               raise SystemExit("Could not add Android INTERNET permission.")
           manifest.write_text(source)
@@ -130,7 +130,7 @@ jobs:
 
           source = gradle_file.read_text()
           if "import java.util.Properties" not in source:
-              source = "\\n".join(["import java.io.FileInputStream", "import java.util.Properties", "", ""]) + source
+              source = "\n".join(["import java.io.FileInputStream", "import java.util.Properties", "", ""]) + source
 
           marker = "android {"
           if marker not in source:
