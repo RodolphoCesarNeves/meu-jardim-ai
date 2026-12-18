@@ -1,6 +1,6 @@
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const MODEL = "gemini-3.8-flash";
+const DEFAULT_MODEL = "gemini-3.8-flash";
 const PROMPT = `Você é um assistente de horticultura. Analise a fotografia e o contexto.
 Retorne somente JSON válido com as chaves:
 {
@@ -92,10 +92,11 @@ export default {
       `Observações: ${String(observations || "não informado").slice(0, 1000)}`,
     ].join("\n");
 
+    const model = typeof env.GEMINI_MODEL === "string" && /^[a-zA-Z0-9._-]{1,80}$/.test(env.GEMINI_MODEL) ? env.GEMINI_MODEL : DEFAULT_MODEL;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 45000);
     try {
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
         body: JSON.stringify({
@@ -114,16 +115,40 @@ export default {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        const providerMessage = payload?.error?.message || "";
-        if (response.status === 429) return json({ error: { code: "AI_QUOTA", message: "A cota temporária da IA foi atingida. Aguarde e tente novamente." } }, 429, origin);
-        if (response.status === 401 || response.status === 403) return json({ error: { code: "AI_AUTH", message: "A chave ou a autorização da IA precisa ser conferida no painel do provedor." } }, 502, origin);
-        console.error("Gemini provider error", response.status, providerMessage.slice(0, 300));
-        return json({ error: { code: "AI_PROVIDER", message: "A IA está temporariamente indisponível. Tente novamente mais tarde." } }, 502, origin);
+        const providerStatus = response.status;
+        const providerCode = typeof payload?.error?.status === "string"
+          ? payload.error.status.slice(0, 80)
+          : "UNKNOWN";
+        const providerMessage = typeof payload?.error?.message === "string"
+          ? payload.error.message.slice(0, 300)
+          : "";
+        console.error("Gemini provider error", JSON.stringify({
+          providerStatus, providerCode, model, message: providerMessage,
+        }));
+
+        if (providerStatus === 429) return json({
+          error: { code: "AI_QUOTA", message: "O limite de uso da IA foi atingido. Aguarde um pouco e tente novamente.", providerStatus, providerCode },
+        }, 429, origin);
+        if (providerStatus === 401 || providerStatus === 403) return json({
+          error: { code: "AI_AUTH", message: "A autorização da IA foi recusada. É necessário conferir a chave e as permissões no Google AI Studio.", providerStatus, providerCode },
+        }, 502, origin);
+        if (providerStatus === 404) return json({
+          error: { code: "AI_MODEL_NOT_FOUND", message: "O modelo configurado não está disponível para esta chave ou projeto. Confira GEMINI_MODEL no Cloudflare.", providerStatus, providerCode },
+        }, 502, origin);
+        if (providerStatus === 400) return json({
+          error: { code: "AI_INVALID_REQUEST", message: "O Google recusou os parâmetros ou a imagem enviada. Confira o formato e tente outra foto.", providerStatus, providerCode },
+        }, 502, origin);
+        if (providerStatus === 503 || providerStatus === 504 || providerStatus >= 500) return json({
+          error: { code: "AI_TEMPORARILY_UNAVAILABLE", message: "O Google Gemini está temporariamente sem capacidade para processar a análise. Tente novamente em alguns instantes.", providerStatus, providerCode },
+        }, 503, origin);
+        return json({
+          error: { code: "AI_PROVIDER", message: "O provedor de IA recusou a solicitação. O diagnóstico técnico foi registrado para investigação.", providerStatus, providerCode },
+        }, 502, origin);
       }
       const text = extractModelText(payload);
       let decoded;
       try { decoded = JSON.parse(text); } catch { return json({ error: { code: "AI_INVALID_RESPONSE", message: "A IA retornou uma resposta que não pôde ser interpretada. Tente novamente." } }, 502, origin); }
-      return json({ data: normalizeAnalysis(decoded), model: MODEL }, 200, origin);
+      return json({ data: normalizeAnalysis(decoded), model }, 200, origin);
     } catch (error) {
       if (error?.name === "AbortError") return json({ error: { code: "AI_TIMEOUT", message: "A análise excedeu 45 segundos no servidor. Tente novamente com uma foto mais nítida e menor." } }, 504, origin);
       console.error("Plant analysis request failed", String(error).slice(0, 300));
