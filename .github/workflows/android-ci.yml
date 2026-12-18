@@ -183,7 +183,7 @@ jobs:
         env:
           PLANT_AI_API_URL: ${{ secrets.PLANT_AI_API_URL }}
         run: >-
-          flutter build apk --release
+          flutter build apk --release --stacktrace
           --dart-define=PLANT_AI_API_URL=$PLANT_AI_API_URL
 
       - name: Upload APK
