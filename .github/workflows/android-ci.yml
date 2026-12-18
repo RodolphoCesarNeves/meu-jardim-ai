@@ -51,6 +51,20 @@ jobs:
           print("Configured Android compileSdk = 36.")
           PY
 
+      - name: Set Android compile SDK for all plugin modules
+        run: |
+          cat >> android/build.gradle.kts <<'EOF'
+
+          subprojects {
+              afterEvaluate {
+                  val androidExtension = extensions.findByName("android")
+                  if (androidExtension is com.android.build.gradle.BaseExtension) {
+                      androidExtension.compileSdkVersion(36)
+                  }
+              }
+          }
+          EOF
+
       - name: Ensure Android internet permission
         run: |
           python3 - <<'PY'
