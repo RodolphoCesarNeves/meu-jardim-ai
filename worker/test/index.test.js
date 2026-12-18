@@ -1,6 +1,6 @@
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import worker, { extractModelText, normalizeAnalysis, resetProviderHealth } from "../src/index.js";
+import worker, { extractModelText, normalizeAnalysis, resetProviderHealth, safeDiagnosticMessage } from "../src/index.js";
 beforeEach(() => resetProviderHealth());
 
 const analysis = {
@@ -15,6 +15,23 @@ const compatible = { choices: [{ message: { content: JSON.stringify(analysis) } 
 const makeRequest = (imageBase64) => new Request("https://worker.test/v1/analyze-plant", {
   method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify({ imageBase64: imageBase64 || "AQIDBA==", mimeType: "image/jpeg", knownName: "Jiboia" }),
+});
+
+
+test("sanitizes provider diagnostics without exposing credentials or long payloads", () => {
+  const message = "HTTP 503 Bearer abc.def-secret api_key=private-secret payload " + "A".repeat(160);
+  const safe = safeDiagnosticMessage(new Error(message));
+  assert.match(safe, /HTTP 503/);
+  assert.match(safe, /Bearer \\[REDACTED\\]/);
+  assert.match(safe, /api_key=\\[REDACTED\\]/);
+  assert.match(safe, /\\[REDACTED_LONG_VALUE\\]/);
+  assert.doesNotMatch(safe, /abc\\.def-secret|private-secret|A{100}/);
+  assert.ok(safe.length <= 220);
+});
+
+test("sanitizes multiline provider errors and handles missing messages", () => {
+  assert.equal(safeDiagnosticMessage(new Error("upstream failed\\nrequest aborted")), "upstream failed request aborted");
+  assert.equal(safeDiagnosticMessage({}), "Erro sem mensagem.");
 });
 
 test("normalizes and validates model output", () => {
