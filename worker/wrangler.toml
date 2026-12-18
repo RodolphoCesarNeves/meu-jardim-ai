@@ -2,6 +2,11 @@ name = "meu-jardim-ai-api"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
+[ai]
+binding = "AI"
+
 [vars]
-# Modelo multimodal; a chave fica somente em Worker Secrets.
 GEMINI_MODEL = "gemini-3.8-flash"
+GROQ_MODEL = "qwen/qwen3.8-27b"
+CLOUDFLARE_AI_MODEL = "@cf/qwen/qwen3.8-27b"
+OPENROUTER_MODEL = "openrouter/free"
