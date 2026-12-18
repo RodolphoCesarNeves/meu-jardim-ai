@@ -42,23 +42,30 @@ jobs:
           gradle_file = Path("android/app/build.gradle.kts")
           if not gradle_file.exists():
               raise SystemExit("Generated Android Kotlin Gradle file was not found.")
-
           source = gradle_file.read_text()
           marker = "compileSdk = flutter.compileSdkVersion"
           if marker not in source:
               raise SystemExit("Could not locate generated Flutter compileSdk setting.")
           gradle_file.write_text(source.replace(marker, "compileSdk = 36", 1))
-          print("Configured Android compileSdk = 36.")
+          print("Configured Android app compileSdk = 36.")
           PY
 
       - name: Set Android compile SDK for all plugin modules
         run: |
           cat >> android/build.gradle.kts <<'EOF'
 
-          subprojects {
-              plugins.withId("com.android.library") {
-                  extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
-                      compileSdk = 36
+          // Apply after every Android library project has evaluated its own DSL.
+          // This prevents plugins such as file_picker from resetting compileSdk to 34.
+          gradle.projectsEvaluated {
+              rootProject.subprojects.forEach { pluginProject ->
+                  val androidExtension = pluginProject.extensions.findByName("android")
+                  if (androidExtension != null) {
+                      val compileSdkSetter = androidExtension.javaClass.methods.firstOrNull {
+                          it.name == "setCompileSdkVersion" && it.parameterCount == 1
+                      }
+                      if (compileSdkSetter != null) {
+                          compileSdkSetter.invoke(androidExtension, 36)
+                      }
                   }
               }
           }
@@ -68,12 +75,9 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
-
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           if not manifest.exists():
               raise SystemExit("AndroidManifest.xml was not generated.")
-
           source = manifest.read_text()
           permission = 'android.permission.INTERNET'
           if permission not in source:
@@ -122,33 +126,26 @@ jobs:
               exit 1
             fi
           done
-
           KEYSTORE_PATH="$RUNNER_TEMP/$ANDROID_KEYSTORE_FILE"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
-
           cat > android/key.properties <<EOF
           storePassword=$ANDROID_KEYSTORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
           keyAlias=$ANDROID_KEY_ALIAS
           storeFile=$KEYSTORE_PATH
           EOF
-
           python3 - <<'PY'
           from pathlib import Path
-
           gradle_file = Path("android/app/build.gradle.kts")
           if not gradle_file.exists():
               raise SystemExit("Expected Kotlin Gradle file android/app/build.gradle.kts was not generated.")
-
           source = gradle_file.read_text()
           if "import java.util.Properties" not in source:
               source = "\n".join(["import java.io.FileInputStream", "import java.util.Properties", "", ""]) + source
-
           marker = "android {"
           if marker not in source:
               raise SystemExit("Could not find android block in build.gradle.kts.")
-
           signing_setup = """android {
               val keystoreProperties = Properties()
               val keystorePropertiesFile = rootProject.file("key.properties")
@@ -156,7 +153,6 @@ jobs:
                   throw GradleException("Release keystore properties are missing.")
               }
               keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-
               signingConfigs {
                   create("release") {
                       keyAlias = keystoreProperties["keyAlias"] as String
@@ -167,15 +163,10 @@ jobs:
               }
           """
           source = source.replace(marker, signing_setup, 1)
-
           debug_signing = 'signingConfig = signingConfigs.getByName("debug")'
           if debug_signing not in source:
               raise SystemExit("Could not find generated release debug-signing assignment.")
-          source = source.replace(
-              debug_signing,
-              'signingConfig = signingConfigs.getByName("release")',
-              1,
-          )
+          source = source.replace(debug_signing, 'signingConfig = signingConfigs.getByName("release")', 1)
           gradle_file.write_text(source)
           PY
 
