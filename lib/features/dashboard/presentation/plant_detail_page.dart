@@ -6,6 +6,8 @@ import '../../plants/domain/plant.dart';
 import '../../plants/data/plant_providers.dart';
 import 'edit_plant_page.dart';
 import '../../diagnosis/presentation/diagnosis_page.dart';
+import '../../diagnosis/data/plant_analysis_history.dart';
+import '../../diagnosis/domain/plant_analysis.dart';
 
 class PlantDetailPage extends ConsumerWidget {
   const PlantDetailPage({super.key, required this.plant});
@@ -164,6 +166,7 @@ class PlantDetailPage extends ConsumerWidget {
             return ClipRRect(borderRadius: BorderRadius.circular(10), child: path.isNotEmpty && File(path).existsSync() ? Image.file(File(path), width: 100, height: 90, fit: BoxFit.cover) : const SizedBox(width: 100, child: Icon(Icons.broken_image)));
           })),
         ]))),
+        _PlantAnalysisHistoryCard(plantId: current.id),
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             const Expanded(child: Text('Cronograma de cuidados', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
@@ -214,4 +217,61 @@ class PlantDetailPage extends ConsumerWidget {
       ])),
     );
   }
+}
+
+
+class _PlantAnalysisHistoryCard extends StatelessWidget {
+  const _PlantAnalysisHistoryCard({required this.plantId});
+  final String plantId;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<PlantAnalysis>>(
+    future: PlantAnalysisHistory().load(plantId),
+    builder: (context, snapshot) {
+      final items = snapshot.data ?? const <PlantAnalysis>[];
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Relatórios e observações da IA', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            if (snapshot.connectionState == ConnectionState.waiting)
+              const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+            else if (items.isEmpty)
+              const Text('Ainda não há relatórios salvos. Use “Nova foto / análise” para registrar o primeiro diagnóstico.')
+            else ...items.map((item) => ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text('${item.commonName} • saúde ${item.healthScore}%'),
+              subtitle: Text('${_formatDate(item.createdAt)} • confiança ${item.identificationConfidence}%'),
+              children: [
+                _reportList('Sinais observados', item.observedSigns),
+                _reportList('Possíveis problemas', item.possibleIssues),
+                _reportList('Cuidados e recomendações', item.careRecommendations),
+                Align(alignment: Alignment.centerLeft, child: Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 12),
+                  child: Text(item.uncertainty, style: const TextStyle(color: AppColors.muted)),
+                )),
+              ],
+            )),
+          ]),
+        ),
+      );
+    },
+  );
+
+  String _formatDate(DateTime value) => '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
+
+  Widget _reportList(String title, List<String> values) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+      if (values.isEmpty) const Text('Nenhum item registrado.')
+      else ...values.map((value) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('• '),
+          Expanded(child: Text(value)),
+        ]),
+      )),
+    ]),
+  );
 }
