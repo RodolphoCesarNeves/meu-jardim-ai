@@ -49,7 +49,7 @@ class PlantDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plants = ref.watch(plantStoreProvider).plants;
-    final current = plants.where((item) => item.id == plant.id).firstOrNull ?? plant;
+    final current = plants.firstWhere((item) => item.id == plant.id, orElse: () => plant);
     final healthColor = _healthColor(current.health);
     final photos = current.allPhotos;
     final tasks = [...current.careTasks]..sort((a,b) => a.nextDueAt.compareTo(b.nextDueAt));
