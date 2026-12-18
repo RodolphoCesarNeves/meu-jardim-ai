@@ -1,108 +1,73 @@
-# Meu Jardim AI 🌿
+# Meu Jardim AI
 
 Aplicativo Flutter Android para cadastro e acompanhamento de plantas, com análise visual multimodal por IA.
 
-**Pacote Android:** `com.rodolpho.meujardimai`
+Pacote Android: com.rodolpho.meujardimai
 
-## Arquitetura
+## Arquitetura de IA multimodelo
 
-- **Android:** Flutter, Riverpod e armazenamento local atual.
-- **API de análise:** Cloudflare Worker (projeto em `worker/`).
-- **IA:** Gemini Developer API, chamada exclusivamente pelo Worker.
-- **Segredos:** a chave Gemini fica no secret `GEMINI_API_KEY` do Cloudflare. Nunca é incluída no APK ou no repositório.
-- **Distribuição:** APK release assinado e GitHub Actions / GitHub Releases.
+O Cloudflare Worker centraliza as chamadas e mantém as chaves fora do APK. A ordem de preferência é:
+1. Gemini Developer API (principal).
+2. Groq Vision (Qwen 3.8 27B).
+3. Cloudflare Workers AI (Qwen 3.8 27B, binding AI).
+4. OpenRouter Free Router (seleciona modelo gratuito compatível com imagem).
 
-O aplicativo não inicializa Firebase para executar análise. Firebase AI Logic, App Check e Play Integrity não fazem parte do caminho da análise de plantas.
+O Worker tenta o próximo provedor quando o anterior falha, atinge limite, fica indisponível ou devolve resposta inválida. O contrato JSON permanece padronizado e inclui provedor, modelo, uso de fallback e metadados seguros das tentativas. Imagens, chaves e observações não são registradas nos logs.
 
-## Configuração da API (uma única vez)
+Planos gratuitos têm limites independentes e variáveis. O fallback reduz indisponibilidade, mas não cria capacidade ilimitada nem garante disponibilidade contínua.
 
-1. Crie uma chave no Google AI Studio: https://aistudio.google.com/app/apikey
-2. Crie uma conta Cloudflare: https://dash.cloudflare.com/ e abra Workers & Pages.
-3. No computador, instale Node.js 22 ou superior.
-4. No terminal, entre na pasta `worker` do repositório e execute:
+## Configuração dos provedores
 
-```bash
-npm install
-npx wrangler login
-npx wrangler secret put GEMINI_API_KEY
-npm test
-npx wrangler deploy
-```
+Configure no Cloudflare Worker as credenciais que você possui. Gemini permanece como principal; os demais são opcionais.
 
-Quando `wrangler secret put` solicitar, cole a chave do Google AI Studio no terminal. Não a envie pelo chat, não a coloque no código e não a salve no GitHub.
+    cd worker
+    npm install
+    npx wrangler login
+    npx wrangler secret put GEMINI_API_KEY
+    npx wrangler secret put GROQ_API_KEY
+    npx wrangler secret put OPENROUTER_API_KEY
+    npm test
+    npx wrangler deploy
 
-5. Copie a URL `https://...` exibida após o deploy. Teste `https://SUA-URL/health`: deve retornar `status: ok` e `ai: true`.
-6. No GitHub, abra Settings > Secrets and variables > Actions > New repository secret. Crie `PLANT_AI_API_URL` com a URL base do Worker (sem caminho `/v1/analyze-plant`).
-7. Execute novamente o workflow Android CI. O endereço é injetado no APK como configuração pública; não é uma credencial.
+Se não tiver uma chave de algum provedor, não execute o comando correspondente. A binding Cloudflare Workers AI é declarada em wrangler.toml e não exige chave externa, mas a conta precisa ter Workers AI habilitado.
 
-O plano gratuito do Workers tem cotas e limites (incluindo 100 mil requisições por dia e 10 ms de CPU por invocação, conforme a documentação vigente). A cota da Gemini API é separada e pode mudar por modelo, região e nível de uso. Gratuito não significa ilimitado. Consulte:
-- https://developers.cloudflare.com/workers/platform/limits/
-- https://ai.google.dev/gemini-api/docs
+- Gemini: https://aistudio.google.com/app/apikey
+- Groq: https://console.groq.com/keys
+- OpenRouter: https://openrouter.ai/keys
+- Cloudflare Workers AI: https://developers.cloudflare.com/workers-ai/
+
+GET /health lista nomes e modelos configurados, nunca credenciais. Após adicionar secrets, faça novo deploy.
 
 ## Endpoint
 
-`POST /v1/analyze-plant`
+POST /v1/analyze-plant
 
-JSON de entrada:
-- `imageBase64`: imagem Base64.
-- `mimeType`: `image/jpeg`, `image/png` ou `image/webp`.
-- contexto opcional: `knownName`, `scientificName`, `environment`, `lastWatering`, `observations`.
+Entrada:
+- imageBase64: imagem Base64.
+- mimeType: image/jpeg, image/png ou image/webp.
+- contexto opcional: knownName, scientificName, environment, lastWatering, observations.
 
-Resposta:
-```json
-{
-  "data": {
-    "commonName": "Jiboia",
-    "scientificName": "Epipremnum aureum",
-    "identificationConfidence": 90,
-    "healthScore": 80,
-    "observedSigns": [],
-    "possibleIssues": [],
-    "careRecommendations": [],
-    "uncertainty": "Avaliação visual orientativa."
-  },
-  "model": "gemini-3.8-flash"
-}
-```
+A resposta inclui data com identificação, confiança, saúde, sinais observados, hipóteses, recomendações e incerteza; também provider, model, fallbackUsed e providerAttempts.
 
-A API limita imagens a 6 MB, valida MIME/base64, aplica timeout e traduz erros de quota, autenticação e indisponibilidade em mensagens compreensíveis. O Worker não armazena imagens nem respostas. Logs não devem conter imagens, chaves ou conteúdo pessoal.
+## Qualidade e segurança
 
-**Proteção contra abuso:** a chave do provedor não é exposta no app. Antes de distribuir publicamente, configure uma regra de rate limiting no Cloudflare para `/v1/analyze-plant` (por IP), monitore o uso e mantenha alertas/limites de consumo no Google AI Studio. Um endpoint público de app móvel não consegue guardar um segredo compartilhado com segurança absoluta; CORS não é autenticação.
+Os modelos recebem instruções para separar sinais visíveis de hipóteses, declarar incerteza, não inventar sintomas e não prescrever pesticidas/doses químicas sem evidência. A saída é validada e normalizada no servidor. A avaliação é triagem visual, não substitui profissional habilitado.
 
-## Análise responsável
+Cadastre cada chave como Cloudflare Worker Secret; nunca no APK ou no repositório. Configure rate limiting e monitore abuso. CORS não é autenticação. Considere as políticas de privacidade e retenção de cada provedor antes de distribuir amplamente.
 
-A IA deve separar sinais observados de hipóteses, informar confiança e incerteza, não inventar sintomas e não prescrever pesticidas, doses químicas ou fertilizantes específicos sem evidência suficiente. O resultado é triagem visual, não diagnóstico fitossanitário nem substituto de profissional.
+## Testes
 
-## Estado funcional
+    cd worker
+    npm test
 
-- Dashboard, cadastro, edição e exclusão de plantas.
-- Persistência local em SharedPreferences.
-- Fotos locais.
-- Análise visual encaminhada pelo Worker.
-- Histórico local de até 30 análises por planta.
-- Resultado com identificação provável, confiança, sinais, hipóteses, cuidados e incertezas.
-- Testes de domínio, armazenamento, widget, cliente HTTP e Worker.
+Os testes simulam o contrato, validação de imagem, CORS, prioridade Gemini, fallback Gemini para Groq, Cloudflare e OpenRouter, esgotamento de cotas e ausência de vazamento de credenciais. São testes automatizados simulados; não substituem chamadas reais com credenciais configuradas.
 
-Limitações: dados permanecem locais ao dispositivo; não há sincronização ou backup em nuvem das fotos. A cota gratuita da IA pode ser atingida. Notificações de lembretes e testes em aparelho físico ainda precisam de validação.
+Para Android:
 
-## Desenvolvimento e testes
+    flutter pub get
+    dart format .
+    flutter analyze
+    flutter test
+    flutter build apk --release --dart-define=PLANT_AI_API_URL=https://SUA-URL
 
-```bash
-flutter pub get
-dart format .
-flutter analyze
-flutter test
-cd worker
-npm test
-```
-
-APK local:
-```bash
-flutter build apk --release --dart-define=PLANT_AI_API_URL=https://SUA-URL
-```
-
-O GitHub Actions executa testes do Worker, formatação, análise estática, testes Flutter e build assinado. A assinatura usa GitHub Actions Secrets; nunca versione keystore ou senhas.
-
-## Segurança
-
-Não versionar chaves, keystores, fotografias privadas ou dados de localização. Revogue e substitua imediatamente qualquer chave Gemini que tenha sido exposta.
+Cadastro, histórico e fotografias permanecem locais ao dispositivo. Sincronização/backup em nuvem não faz parte desta implementação.
