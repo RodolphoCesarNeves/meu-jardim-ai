@@ -71,3 +71,78 @@ test("uses low thinking effort and a bounded response for image analysis", async
     globalThis.fetch = originalFetch;
   }
 });
+
+async function withProviderResponse(status, payload, env = { GEMINI_API_KEY: "test-secret" }) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify(payload), {
+    status, headers: { "content-type": "application/json" },
+  });
+  try {
+    return await worker.fetch(new Request("https://worker.test/v1/analyze-plant", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ imageBase64: "AQIDBA==", mimeType: "image/jpeg" }),
+    }), env);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+test("classifies unavailable model separately from general provider outage", async () => {
+  const response = await withProviderResponse(404, {
+    error: { status: "NOT_FOUND", message: "models/invalid-model not found" },
+  }, { GEMINI_API_KEY: "test-secret", GEMINI_MODEL: "invalid-model" });
+  const body = await response.json();
+  assert.equal(response.status, 502);
+  assert.equal(body.error.code, "AI_MODEL_NOT_FOUND");
+  assert.equal(body.error.providerStatus, 404);
+  assert.equal(body.error.providerCode, "NOT_FOUND");
+  assert.doesNotMatch(JSON.stringify(body), /test-secret/);
+});
+
+test("classifies invalid provider request", async () => {
+  const response = await withProviderResponse(400, {
+    error: { status: "INVALID_ARGUMENT", message: "unsupported parameter" },
+  });
+  const body = await response.json();
+  assert.equal(body.error.code, "AI_INVALID_REQUEST");
+  assert.equal(body.error.providerStatus, 400);
+});
+
+test("classifies temporary Google capacity errors with retryable HTTP status", async () => {
+  const response = await withProviderResponse(503, {
+    error: { status: "UNAVAILABLE", message: "temporarily overloaded" },
+  });
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.error.code, "AI_TEMPORARILY_UNAVAILABLE");
+  assert.equal(body.error.providerStatus, 503);
+});
+
+test("honors configured model from Cloudflare Worker variables", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestedUrl = "";
+  globalThis.fetch = async (url) => {
+    requestedUrl = String(url);
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: JSON.stringify({
+        commonName: "Jiboia", scientificName: "Epipremnum aureum",
+        identificationConfidence: 90, healthScore: 80,
+        observedSigns: [], possibleIssues: [], careRecommendations: [],
+        uncertainty: "Avaliação visual.",
+      }) }] } }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.test/v1/analyze-plant", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ imageBase64: "AQIDBA==", mimeType: "image/jpeg" }),
+    }), { GEMINI_API_KEY: "test-secret", GEMINI_MODEL: "gemini-3.8-flash" });
+    assert.equal(response.status, 200);
+    assert.match(requestedUrl, /models\/gemini-3\.8-flash:generateContent$/);
+    assert.equal((await response.json()).model, "gemini-3.8-flash");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
