@@ -35,25 +35,37 @@ jobs:
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android .
 
+      - name: Set Android compile SDK to 36
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle_file = Path("android/app/build.gradle.kts")
+          if not gradle_file.exists():
+              raise SystemExit("Generated Android Kotlin Gradle file was not found.")
+          source = gradle_file.read_text()
+          marker = "compileSdk = flutter.compileSdkVersion"
+          if marker not in source:
+              raise SystemExit("Could not locate generated Flutter compileSdk setting.")
+          gradle_file.write_text(source.replace(marker, "compileSdk = 36", 1))
+          print("Configured Android app compileSdk = 36.")
+          PY
+
       - name: Ensure Android internet permission
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
-
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           if not manifest.exists():
               raise SystemExit("AndroidManifest.xml was not generated.")
-
           source = manifest.read_text()
           permission = 'android.permission.INTERNET'
           if permission not in source:
-              source = re.sub(
-                  r'(<manifest\b[^>]*>)',
-                  r'\1\n    <uses-permission android:name="android.permission.INTERNET"/>',
-                  source,
-                  count=1,
-              )
+              manifest_start = source.find("<manifest")
+              manifest_end = source.find(">", manifest_start)
+              if manifest_start < 0 or manifest_end < 0:
+                  raise SystemExit("Could not locate the Android manifest root element.")
+              permission_line = '    <uses-permission android:name="android.permission.INTERNET"/>'
+              source = source[:manifest_end + 1] + "\n" + permission_line + source[manifest_end + 1:]
           if permission not in source:
               raise SystemExit("Could not add Android INTERNET permission.")
           manifest.write_text(source)
@@ -65,6 +77,33 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Patch file_picker Android compile SDK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          cache = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
+          candidates = list(cache.glob("file_picker-*/android/build.gradle")) + list(cache.glob("file_picker-*/android/build.gradle.kts"))
+          if not candidates:
+              raise SystemExit("Could not find file_picker Android Gradle script in the pub cache.")
+
+          patched = False
+          for gradle_file in candidates:
+              source = gradle_file.read_text()
+              updated, count = re.subn(
+                  r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)\d+",
+                  r"\g<1>36",
+                  source,
+              )
+              if count:
+                  gradle_file.write_text(updated)
+                  print(f"Configured {gradle_file} to compile against Android SDK 36.")
+                  patched = True
+          if not patched:
+              raise SystemExit("file_picker compileSdk declaration was not found; refusing to continue with SDK 34.")
+          PY
 
       - name: Format Dart sources
         run: dart format .
@@ -93,33 +132,26 @@ jobs:
               exit 1
             fi
           done
-
           KEYSTORE_PATH="$RUNNER_TEMP/$ANDROID_KEYSTORE_FILE"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
-
           cat > android/key.properties <<EOF
           storePassword=$ANDROID_KEYSTORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
           keyAlias=$ANDROID_KEY_ALIAS
           storeFile=$KEYSTORE_PATH
           EOF
-
           python3 - <<'PY'
           from pathlib import Path
-
           gradle_file = Path("android/app/build.gradle.kts")
           if not gradle_file.exists():
               raise SystemExit("Expected Kotlin Gradle file android/app/build.gradle.kts was not generated.")
-
           source = gradle_file.read_text()
           if "import java.util.Properties" not in source:
               source = "\n".join(["import java.io.FileInputStream", "import java.util.Properties", "", ""]) + source
-
           marker = "android {"
           if marker not in source:
               raise SystemExit("Could not find android block in build.gradle.kts.")
-
           signing_setup = """android {
               val keystoreProperties = Properties()
               val keystorePropertiesFile = rootProject.file("key.properties")
@@ -127,7 +159,6 @@ jobs:
                   throw GradleException("Release keystore properties are missing.")
               }
               keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-
               signingConfigs {
                   create("release") {
                       keyAlias = keystoreProperties["keyAlias"] as String
@@ -138,15 +169,10 @@ jobs:
               }
           """
           source = source.replace(marker, signing_setup, 1)
-
           debug_signing = 'signingConfig = signingConfigs.getByName("debug")'
           if debug_signing not in source:
               raise SystemExit("Could not find generated release debug-signing assignment.")
-          source = source.replace(
-              debug_signing,
-              'signingConfig = signingConfigs.getByName("release")',
-              1,
-          )
+          source = source.replace(debug_signing, 'signingConfig = signingConfigs.getByName("release")', 1)
           gradle_file.write_text(source)
           PY
 
@@ -154,7 +180,7 @@ jobs:
         env:
           PLANT_AI_API_URL: ${{ secrets.PLANT_AI_API_URL }}
         run: >-
-          flutter build apk --release
+          flutter build apk --release --verbose
           --dart-define=PLANT_AI_API_URL=$PLANT_AI_API_URL
 
       - name: Upload APK

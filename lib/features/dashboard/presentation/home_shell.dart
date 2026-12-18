@@ -7,6 +7,7 @@ import '../../plants/domain/plant.dart';
 import '../../reminders/presentation/reminders_page.dart';
 import 'plant_detail_page.dart';
 import 'add_plant_page.dart';
+import 'settings_page.dart';
 
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
@@ -54,6 +55,7 @@ class DashboardPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final overdue = plants.fold<int>(0, (sum, plant) => sum + plant.careTasks.where((task) => task.isOverdue).length);
+    final dueToday = plants.fold<int>(0, (sum, plant) => sum + plant.careTasks.where((task) => task.isDueToday).length);
     return ListView(padding: const EdgeInsets.all(18), children: [
       const Text('MEU JARDIM', style: TextStyle(color: AppColors.muted, letterSpacing: 2)),
       const Text('Seu espaço verde', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
@@ -61,9 +63,9 @@ class DashboardPage extends StatelessWidget {
       const SizedBox(height: 16),
       if (loading) const LinearProgressIndicator(),
       if (!loading) Card(color: const Color(0xFF3A2A1B), child: ListTile(
-        leading: const Icon(Icons.warning_amber, color: AppColors.amber),
+        leading: const Icon(Icons.notifications_active, color: AppColors.amber),
         title: Text('$overdue cuidados atrasados'),
-        subtitle: const Text('Contagem baseada nas datas dos cuidados cadastrados.'),
+        subtitle: Text('$dueToday cuidados previstos para hoje'),
       )),
       const SizedBox(height: 18),
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -113,8 +115,6 @@ class DashboardPage extends StatelessWidget {
             ),
       ),
       const SizedBox(height: 16),
-      const Card(child: ListTile(leading: Icon(Icons.sensors, color: AppColors.emerald), title: Text('Sensores de solo'), subtitle: Text('Integração ainda não conectada.'))),
-      const Card(child: ListTile(leading: Icon(Icons.cloud, color: AppColors.emerald), title: Text('Clima do Jardim'), subtitle: Text('Integração ainda não conectada.'))),
     ]);
   }
 }
@@ -144,15 +144,3 @@ class PlantsPage extends StatelessWidget {
   );
 }
 
-class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Configurações')),
-    body: ListView(children: const [
-      ListTile(leading: Icon(Icons.person), title: Text('Perfil')),
-      ListTile(leading: Icon(Icons.notifications), title: Text('Notificações')),
-      ListTile(leading: Icon(Icons.info), title: Text('Sobre')),
-    ]),
-  );
-}

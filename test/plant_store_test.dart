@@ -140,4 +140,40 @@ void main() {
     expect(restored.allPhotos, isEmpty);
   });
 
+  test('backup restores plants, deletion tombstones and analysis history', () async {
+    final store = PlantStore();
+    await store.load();
+    await store.add(makePlant('backup-plant', 'Costela-de-adão'));
+    await store.remove('deleted-plant-id');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('plant_analysis_history.backup-plant', '[{"commonName":"Costela","healthScore":90}]');
+    await prefs.setString('meu_jardim_ai.profile.name', 'Jardineiro');
+    await prefs.setBool('meu_jardim_ai.notifications.care', false);
+
+    final backup = await store.createBackup();
+    expect(backup['schemaVersion'], 1);
+    expect(backup['deletedPlantIds'], contains('deleted-plant-id'));
+
+    SharedPreferences.setMockInitialValues({});
+    final restoredStore = PlantStore();
+    await restoredStore.restoreBackup(backup);
+    expect(restoredStore.plants.any((plant) => plant.id == 'backup-plant'), isTrue);
+    expect(restoredStore.deletedPlantIds, contains('deleted-plant-id'));
+    final restoredPrefs = await SharedPreferences.getInstance();
+    expect(restoredPrefs.getString('plant_analysis_history.backup-plant'), isNotNull);
+    expect(restoredPrefs.getString('meu_jardim_ai.profile.name'), 'Jardineiro');
+    expect(restoredPrefs.getBool('meu_jardim_ai.notifications.care'), isFalse);
+  });
+
+  test('backup rejects unsupported format without changing current plants', () async {
+    final store = PlantStore();
+    await store.load();
+    final before = store.plants.map((plant) => plant.id).toList();
+    expect(
+      store.restoreBackup({'format': 'unknown', 'schemaVersion': 99}),
+      throwsFormatException,
+    );
+    expect(store.plants.map((plant) => plant.id).toList(), before);
+  });
+
 }
