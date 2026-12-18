@@ -22,15 +22,15 @@ test("sanitizes provider diagnostics without exposing credentials or long payloa
   const message = "HTTP 503 Bearer abc.def-secret api_key=private-secret payload " + "A".repeat(160);
   const safe = safeDiagnosticMessage(new Error(message));
   assert.match(safe, /HTTP 503/);
-  assert.match(safe, /Bearer \\[REDACTED\\]/);
-  assert.match(safe, /api_key=\\[REDACTED\\]/);
-  assert.match(safe, /\\[REDACTED_LONG_VALUE\\]/);
-  assert.doesNotMatch(safe, /abc\\.def-secret|private-secret|A{100}/);
+  assert.match(safe, /Bearer \[REDACTED\]/);
+  assert.match(safe, /api_key=\[REDACTED\]/);
+  assert.match(safe, /\[REDACTED_LONG_VALUE\]/);
+  assert.doesNotMatch(safe, /abc\.def-secret|private-secret|A{100}/);
   assert.ok(safe.length <= 220);
 });
 
 test("sanitizes multiline provider errors and handles missing messages", () => {
-  assert.equal(safeDiagnosticMessage(new Error("upstream failed\\nrequest aborted")), "upstream failed request aborted");
+  assert.equal(safeDiagnosticMessage(new Error("upstream failed\nrequest aborted")), "upstream failed request aborted");
   assert.equal(safeDiagnosticMessage({}), "Erro sem mensagem.");
 });
 
