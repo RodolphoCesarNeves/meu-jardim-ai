@@ -64,12 +64,12 @@ jobs:
           source = manifest.read_text()
           permission = 'android.permission.INTERNET'
           if permission not in source:
-              source = re.sub(
-                  r'(<manifest\\b[^>]*>)',
-                  r'\\1\\n    <uses-permission android:name="android.permission.INTERNET"/>',
-                  source,
-                  count=1,
-              )
+              manifest_start = source.find("<manifest")
+              manifest_end = source.find(">", manifest_start)
+              if manifest_start < 0 or manifest_end < 0:
+                  raise SystemExit("Could not locate the Android manifest root element.")
+              permission_line = '    <uses-permission android:name="android.permission.INTERNET"/>'
+              source = source[:manifest_end + 1] + "\\n" + permission_line + source[manifest_end + 1:]
           if permission not in source:
               raise SystemExit("Could not add Android INTERNET permission.")
           manifest.write_text(source)
