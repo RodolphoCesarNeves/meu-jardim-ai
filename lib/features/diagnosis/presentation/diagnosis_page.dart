@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../plants/data/plant_providers.dart';
+import '../../plants/data/plant_photo_storage.dart';
 import '../../plants/domain/plant.dart';
 import '../data/gemini_plant_analyzer.dart';
 import '../data/plant_analysis_history.dart';
@@ -104,7 +105,20 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
       );
       if (widget.plant != null) {
         await PlantAnalysisHistory().save(widget.plant!.id, result);
-        await ref.read(plantStoreProvider).update(widget.plant!.copyWith(health: result.healthScore));
+        final current = ref.read(plantStoreProvider).plants.firstWhere(
+          (item) => item.id == widget.plant!.id,
+          orElse: () => widget.plant!,
+        );
+        var savedPath = path;
+        if (!current.allPhotos.contains(path)) {
+          savedPath = await PlantPhotoStorage().persist(path, current.id);
+        }
+        final updatedPhotos = <String>{...current.photos, savedPath}.toList();
+        await ref.read(plantStoreProvider).update(current.copyWith(
+          health: result.healthScore,
+          photos: updatedPhotos,
+          imagePath: current.imagePath ?? savedPath,
+        ));
       }
       if (mounted) {
         setState(() {
@@ -219,8 +233,20 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
         Text(result.scientificName, style: const TextStyle(fontStyle: FontStyle.italic)),
         Text('Confiança na identificação: ${result.identificationConfidence}%'),
         const SizedBox(height: 12),
-        Text('Saúde visual estimada: ${result.healthScore}%', style: const TextStyle(fontWeight: FontWeight.bold)),
-        LinearProgressIndicator(value: result.healthScore / 100),
+        Row(children: [
+          SizedBox(width: 76, height: 76, child: Stack(alignment: Alignment.center, children: [
+            CircularProgressIndicator(value: result.healthScore / 100, strokeWidth: 7,
+              color: result.healthScore < 35 ? AppColors.danger : result.healthScore < 70 ? AppColors.amber : AppColors.emerald),
+            Text('${result.healthScore}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          ])),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Saúde visual estimada', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text(result.healthScore < 35 ? 'Crítica' : result.healthScore < 70 ? 'Razoável • requer atenção' : 'Saudável',
+              style: TextStyle(color: result.healthScore < 35 ? AppColors.danger : result.healthScore < 70 ? AppColors.amber : AppColors.emerald)),
+            Text('${result.healthScore}%'),
+          ])),
+        ]),
         _resultList('Sinais observados', result.observedSigns),
         _resultList('Possíveis problemas (hipóteses)', result.possibleIssues),
         _resultList('Cuidados recomendados', result.careRecommendations),
