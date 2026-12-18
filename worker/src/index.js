@@ -36,7 +36,9 @@ function clampScore(value) {
 }
 
 function cleanList(value) {
-  return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 8).map((item) => item.slice(0, 500)) : [];
+  return Array.isArray(value)
+    ? value.filter((item) => typeof item === "string").slice(0, 8).map((item) => item.slice(0, 500))
+    : [];
 }
 
 export function normalizeAnalysis(value) {
@@ -91,7 +93,7 @@ export default {
     ].join("\n");
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 55000);
+    const timeout = setTimeout(() => controller.abort(), 45000);
     try {
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
         method: "POST",
@@ -102,7 +104,11 @@ export default {
             { text: context },
             { inlineData: { mimeType, data: imageBase64 } },
           ] }],
-          generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
+          generationConfig: {
+            responseMimeType: "application/json",
+            thinkingConfig: { thinkingLevel: "LOW" },
+            maxOutputTokens: 2048,
+          },
         }),
         signal: controller.signal,
       });
@@ -119,7 +125,7 @@ export default {
       try { decoded = JSON.parse(text); } catch { return json({ error: { code: "AI_INVALID_RESPONSE", message: "A IA retornou uma resposta que não pôde ser interpretada. Tente novamente." } }, 502, origin); }
       return json({ data: normalizeAnalysis(decoded), model: MODEL }, 200, origin);
     } catch (error) {
-      if (error?.name === "AbortError") return json({ error: { code: "AI_TIMEOUT", message: "A análise demorou mais que o esperado. Verifique a conexão e tente novamente." } }, 504, origin);
+      if (error?.name === "AbortError") return json({ error: { code: "AI_TIMEOUT", message: "A análise excedeu 45 segundos no servidor. Tente novamente com uma foto mais nítida e menor." } }, 504, origin);
       console.error("Plant analysis request failed", String(error).slice(0, 300));
       return json({ error: { code: "INTERNAL_ERROR", message: "Não foi possível concluir a análise. Tente novamente." } }, 500, origin);
     } finally {

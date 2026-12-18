@@ -36,3 +36,38 @@ test("preflight returns CORS headers", async () => {
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("access-control-allow-origin"), "https://example.test");
 });
+
+test("uses low thinking effort and a bounded response for image analysis", async () => {
+  const originalFetch = globalThis.fetch;
+  let providerRequest;
+  globalThis.fetch = async (url, options) => {
+    providerRequest = { url: String(url), body: JSON.parse(options.body) };
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: JSON.stringify({
+        commonName: "Jiboia",
+        scientificName: "Epipremnum aureum",
+        identificationConfidence: 90,
+        healthScore: 80,
+        observedSigns: [],
+        possibleIssues: [],
+        careRecommendations: ["Luz indireta"],
+        uncertainty: "Avaliação visual.",
+      }) }] } }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+
+  try {
+    const response = await worker.fetch(new Request("https://worker.test/v1/analyze-plant", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ imageBase64: "AQIDBA==", mimeType: "image/jpeg" }),
+    }), { GEMINI_API_KEY: "test-secret" });
+    assert.equal(response.status, 200);
+    assert.match(providerRequest.url, /gemini-3\.8-flash:generateContent$/);
+    assert.equal(providerRequest.body.generationConfig.thinkingConfig.thinkingLevel, "LOW");
+    assert.equal(providerRequest.body.generationConfig.maxOutputTokens, 2048);
+    assert.equal(providerRequest.body.generationConfig.responseMimeType, "application/json");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
