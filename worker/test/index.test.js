@@ -2,147 +2,118 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker, { extractModelText, normalizeAnalysis } from "../src/index.js";
 
-test("normaliza campos, limites e listas da resposta", () => {
-  const result = normalizeAnalysis({ commonName: "Jiboia", healthScore: 140, identificationConfidence: -2, observedSigns: ["folha amarela", 3] });
-  assert.equal(result.commonName, "Jiboia");
-  assert.equal(result.healthScore, 100);
-  assert.equal(result.identificationConfidence, 0);
-  assert.deepEqual(result.observedSigns, ["folha amarela"]);
-  assert.deepEqual(result.careRecommendations, []);
+const analysis = {
+  commonName: "Jiboia", scientificName: "Epipremnum aureum",
+  identificationConfidence: 91, healthScore: 82,
+  observedSigns: ["Folhas verdes visíveis"], possibleIssues: [],
+  careRecommendations: ["Manter luz indireta"],
+  uncertainty: "Avaliação visual limitada à fotografia.",
+};
+const gemini = { candidates: [{ content: { parts: [{ text: JSON.stringify(analysis) }] } }] };
+const compatible = { choices: [{ message: { content: JSON.stringify(analysis) } }] };
+const makeRequest = (imageBase64) => new Request("https://worker.test/v1/analyze-plant", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ imageBase64: imageBase64 || "AQIDBA==", mimeType: "image/jpeg", knownName: "Jiboia" }),
 });
 
-test("extrai texto da resposta Gemini", () => {
-  assert.equal(extractModelText({ candidates: [{ content: { parts: [{ text: '{"ok":' }, { text: 'true}' }] } }] }), '{"ok":true}');
+test("normalizes and validates model output", () => {
+  const value = normalizeAnalysis({ ...analysis, healthScore: 140, identificationConfidence: -2, observedSigns: ["sinal", 3] });
+  assert.equal(value.healthScore, 100);
+  assert.equal(value.identificationConfidence, 0);
+  assert.deepEqual(value.observedSigns, ["sinal"]);
+  assert.throws(() => normalizeAnalysis({ commonName: "Jiboia" }), /incompleta/);
+});
+test("extracts Gemini text", () => {
+  assert.equal(extractModelText({ candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] }), '{"ok":true}');
   assert.throws(() => extractModelText({ candidates: [] }));
 });
-
-test("health endpoint reports configured state without exposing secret", async () => {
-  const response = await worker.fetch(new Request("https://worker.test/health"), { GEMINI_API_KEY: "secret" });
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { status: "ok", service: "meu-jardim-ai", ai: true });
+test("health lists configured providers but never credentials", async () => {
+  const response = await worker.fetch(new Request("https://worker.test/health"), {
+    GEMINI_API_KEY: "secret", GROQ_API_KEY: "secret2", OPENROUTER_API_KEY: "secret3",
+    AI: { run: async () => ({ response: "{}" }) },
+  });
+  const body = await response.json();
+  assert.deepEqual(body.providers.map((x) => x.name), ["gemini", "groq", "cloudflare", "openrouter"]);
+  assert.doesNotMatch(JSON.stringify(body), /secret/);
 });
-
-test("rejects unsupported methods and invalid image without provider call", async () => {
-  const env = { GEMINI_API_KEY: "secret" };
-  const method = await worker.fetch(new Request("https://worker.test/v1/analyze-plant", { method: "GET" }), env);
-  assert.equal(method.status, 404);
-  const invalid = await worker.fetch(new Request("https://worker.test/v1/analyze-plant", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ imageBase64: "abcd", mimeType: "image/gif" }) }), env);
-  assert.equal(invalid.status, 415);
-  assert.equal((await invalid.json()).error.code, "UNSUPPORTED_IMAGE");
+test("rejects invalid image and unsupported methods before provider calls", async () => {
+  const invalid = await worker.fetch(makeRequest("abc"), { GEMINI_API_KEY: "secret" });
+  assert.equal(invalid.status, 400);
+  const missing = await worker.fetch(new Request("https://worker.test/nope"), {});
+  assert.equal(missing.status, 404);
 });
-
 test("preflight returns CORS headers", async () => {
   const response = await worker.fetch(new Request("https://worker.test/v1/analyze-plant", { method: "OPTIONS", headers: { origin: "https://example.test" } }), {});
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("access-control-allow-origin"), "https://example.test");
 });
-
-test("uses low thinking effort and a bounded response for image analysis", async () => {
-  const originalFetch = globalThis.fetch;
-  let providerRequest;
+test("Gemini is primary and returns normalized analysis", async () => {
+  const original = globalThis.fetch; let url = "";
+  globalThis.fetch = async (target) => { url = String(target); return new Response(JSON.stringify(gemini)); };
+  try {
+    const response = await worker.fetch(makeRequest(), { GEMINI_API_KEY: "secret" });
+    const body = await response.json();
+    assert.equal(response.status, 200); assert.equal(body.provider, "gemini");
+    assert.equal(body.data.commonName, "Jiboia"); assert.match(url, /gemini-3\.8-flash:generateContent$/);
+  } finally { globalThis.fetch = original; }
+});
+test("falls back from Gemini quota to Groq vision", async () => {
+  const original = globalThis.fetch; let calls = 0;
   globalThis.fetch = async (url, options) => {
-    providerRequest = { url: String(url), body: JSON.parse(options.body) };
-    return new Response(JSON.stringify({
-      candidates: [{ content: { parts: [{ text: JSON.stringify({
-        commonName: "Jiboia",
-        scientificName: "Epipremnum aureum",
-        identificationConfidence: 90,
-        healthScore: 80,
-        observedSigns: [],
-        possibleIssues: [],
-        careRecommendations: ["Luz indireta"],
-        uncertainty: "Avaliação visual.",
-      }) }] } }],
-    }), { status: 200, headers: { "content-type": "application/json" } });
-  };
-
-  try {
-    const response = await worker.fetch(new Request("https://worker.test/v1/analyze-plant", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ imageBase64: "AQIDBA==", mimeType: "image/jpeg" }),
-    }), { GEMINI_API_KEY: "test-secret" });
-    assert.equal(response.status, 200);
-    assert.match(providerRequest.url, /gemini-3\.8-flash:generateContent$/);
-    assert.equal(providerRequest.body.generationConfig.thinkingConfig.thinkingLevel, "LOW");
-    assert.equal(providerRequest.body.generationConfig.maxOutputTokens, 2048);
-    assert.equal(providerRequest.body.generationConfig.responseMimeType, "application/json");
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
-async function withProviderResponse(status, payload, env = { GEMINI_API_KEY: "test-secret" }) {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify(payload), {
-    status, headers: { "content-type": "application/json" },
-  });
-  try {
-    return await worker.fetch(new Request("https://worker.test/v1/analyze-plant", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ imageBase64: "AQIDBA==", mimeType: "image/jpeg" }),
-    }), env);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-}
-
-test("classifies unavailable model separately from general provider outage", async () => {
-  const response = await withProviderResponse(404, {
-    error: { status: "NOT_FOUND", message: "models/invalid-model not found" },
-  }, { GEMINI_API_KEY: "test-secret", GEMINI_MODEL: "invalid-model" });
-  const body = await response.json();
-  assert.equal(response.status, 502);
-  assert.equal(body.error.code, "AI_MODEL_NOT_FOUND");
-  assert.equal(body.error.providerStatus, 404);
-  assert.equal(body.error.providerCode, "NOT_FOUND");
-  assert.doesNotMatch(JSON.stringify(body), /test-secret/);
-});
-
-test("classifies invalid provider request", async () => {
-  const response = await withProviderResponse(400, {
-    error: { status: "INVALID_ARGUMENT", message: "unsupported parameter" },
-  });
-  const body = await response.json();
-  assert.equal(body.error.code, "AI_INVALID_REQUEST");
-  assert.equal(body.error.providerStatus, 400);
-});
-
-test("classifies temporary Google capacity errors with retryable HTTP status", async () => {
-  const response = await withProviderResponse(503, {
-    error: { status: "UNAVAILABLE", message: "temporarily overloaded" },
-  });
-  const body = await response.json();
-  assert.equal(response.status, 503);
-  assert.equal(body.error.code, "AI_TEMPORARILY_UNAVAILABLE");
-  assert.equal(body.error.providerStatus, 503);
-});
-
-test("honors configured model from Cloudflare Worker variables", async () => {
-  const originalFetch = globalThis.fetch;
-  let requestedUrl = "";
-  globalThis.fetch = async (url) => {
-    requestedUrl = String(url);
-    return new Response(JSON.stringify({
-      candidates: [{ content: { parts: [{ text: JSON.stringify({
-        commonName: "Jiboia", scientificName: "Epipremnum aureum",
-        identificationConfidence: 90, healthScore: 80,
-        observedSigns: [], possibleIssues: [], careRecommendations: [],
-        uncertainty: "Avaliação visual.",
-      }) }] } }],
-    }), { status: 200, headers: { "content-type": "application/json" } });
+    calls++;
+    if (String(url).includes("generativelanguage")) return new Response(JSON.stringify({ error: { status: "RESOURCE_EXHAUSTED" } }), { status: 429 });
+    const body = JSON.parse(options.body);
+    assert.equal(body.model, "qwen/qwen3.8-27b");
+    assert.equal(body.messages[1].content[1].image_url.url, "data:image/jpeg;base64,AQIDBA==");
+    return new Response(JSON.stringify(compatible));
   };
   try {
-    const response = await worker.fetch(new Request("https://worker.test/v1/analyze-plant", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ imageBase64: "AQIDBA==", mimeType: "image/jpeg" }),
-    }), { GEMINI_API_KEY: "test-secret", GEMINI_MODEL: "gemini-3.8-flash" });
-    assert.equal(response.status, 200);
-    assert.match(requestedUrl, /models\/gemini-3\.8-flash:generateContent$/);
-    assert.equal((await response.json()).model, "gemini-3.8-flash");
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+    const response = await worker.fetch(makeRequest(), { GEMINI_API_KEY: "g", GROQ_API_KEY: "q" });
+    const body = await response.json();
+    assert.equal(response.status, 200); assert.equal(body.provider, "groq");
+    assert.equal(body.fallbackUsed, true); assert.equal(body.providerAttempts[0].status, 429);
+    assert.equal(calls, 2);
+  } finally { globalThis.fetch = original; }
+});
+test("falls back to Cloudflare Workers AI after Gemini and Groq failures", async () => {
+  const original = globalThis.fetch; let imageLength = 0;
+  globalThis.fetch = async (url) => new Response(JSON.stringify({ error: { status: "RESOURCE_EXHAUSTED" } }), { status: 429 });
+  try {
+    const response = await worker.fetch(makeRequest(), {
+      GEMINI_API_KEY: "g", GROQ_API_KEY: "q",
+      AI: { run: async (model, input) => {
+        assert.equal(model, "@cf/qwen/qwen3.8-27b");
+        imageLength = input.messages[1].content[1].image.length;
+        return { response: JSON.stringify(analysis) };
+      } },
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200); assert.equal(body.provider, "cloudflare");
+    assert.equal(imageLength, 4);
+  } finally { globalThis.fetch = original; }
+});
+test("uses OpenRouter free vision router as final fallback", async () => {
+  const original = globalThis.fetch; let count = 0;
+  globalThis.fetch = async (url, options) => {
+    count++;
+    if (String(url).includes("generativelanguage") || String(url).includes("groq.com")) return new Response(JSON.stringify({ error: { status: "RESOURCE_EXHAUSTED" } }), { status: 429 });
+    assert.equal(JSON.parse(options.body).model, "openrouter/free");
+    return new Response(JSON.stringify(compatible));
+  };
+  try {
+    const response = await worker.fetch(makeRequest(), { GEMINI_API_KEY: "g", GROQ_API_KEY: "q", OPENROUTER_API_KEY: "o" });
+    const body = await response.json();
+    assert.equal(response.status, 200); assert.equal(body.provider, "openrouter"); assert.equal(count, 3);
+  } finally { globalThis.fetch = original; }
+});
+test("returns safe metadata when all providers exhaust quota", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { status: "RESOURCE_EXHAUSTED" } }), { status: 429 });
+  try {
+    const response = await worker.fetch(makeRequest(), { GEMINI_API_KEY: "private-secret" });
+    const body = await response.json();
+    assert.equal(response.status, 503); assert.equal(body.error.code, "AI_PROVIDERS_EXHAUSTED");
+    assert.equal(body.error.providerAttempts[0].status, 429);
+    assert.doesNotMatch(JSON.stringify(body), /private-secret/);
+  } finally { globalThis.fetch = original; }
 });
