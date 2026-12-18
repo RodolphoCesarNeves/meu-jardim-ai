@@ -13,6 +13,16 @@ const providerCooldowns = new Map();
 
 export function resetProviderHealth() { providerCooldowns.clear(); }
 function providerKey(provider) { return provider.name + ":" + provider.model; }
+export function safeDiagnosticMessage(error) {
+  const raw = error && typeof error.message === "string" ? error.message : "Erro sem mensagem.";
+  return raw
+    .replace(/Bearer\\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
+    .replace(/((?:api[_-]?key|authorization|token)\\s*[:=]\\s*)[^\\s,;]+/gi, "$1[REDACTED]")
+    .replace(/[A-Za-z0-9+/=_-]{100,}/g, "[REDACTED_LONG_VALUE]")
+    .replace(/[\\r\\n\\t]+/g, " ")
+    .trim()
+    .slice(0, 220);
+}
 function cooldownFor(error) {
   if (error.status === 429 || error.code === "RESOURCE_EXHAUSTED") return CIRCUIT_COOLDOWNS_MS.quota;
   if (error.status >= 500 && error.status < 600) return CIRCUIT_COOLDOWNS_MS.server;
@@ -203,7 +213,7 @@ async function analyze(env, image, mime, context) {
       const cooldown = cooldownFor(error);
       if (cooldown) providerCooldowns.set(key, Date.now() + cooldown);
       attempts.push({ provider: provider.name, status: Number.isInteger(error.status) ? error.status : 503, code: String(error.code || "PROVIDER_ERROR").slice(0, 80), ...(cooldown ? { retryAfterSeconds: Math.ceil(cooldown / 1000) } : {}) });
-      console.warn("Plant AI provider failed", JSON.stringify(attempts[attempts.length - 1]));
+      console.warn("Plant AI provider failed", JSON.stringify({ ...attempts[attempts.length - 1], diagnostic: safeDiagnosticMessage(error) }));
     }
   }
   const error = new Error("Todos os provedores de IA configurados estão indisponíveis ou atingiram seus limites. Aguarde e tente novamente.");
