@@ -38,7 +38,7 @@ class PlantAnalysis {
       possibleIssues: strings(json['possibleIssues']),
       careRecommendations: strings(json['careRecommendations']),
       uncertainty: (json['uncertainty'] ?? 'A imagem não permite uma conclusão segura.').toString(),
-      createdAt: DateTime.now(),
+      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
     );
   }
 
