@@ -74,6 +74,10 @@ class PlantStore extends ChangeNotifier {
   Future<Map<String, Object?>> createBackup() async {
     _preferences ??= await SharedPreferences.getInstance();
     final histories = <String, Object?>{};
+    final appPreferences = <String, Object?>{};
+    for (final key in _preferences!.getKeys().where((key) => key.startsWith('meu_jardim_ai.profile.') || key.startsWith('meu_jardim_ai.notifications.'))) {
+      appPreferences[key] = _preferences!.get(key);
+    }
     for (final key in _preferences!.getKeys().where((key) => key.startsWith(historyPrefix))) {
       final raw = _preferences!.getString(key);
       if (raw != null) histories[key] = jsonDecode(raw);
@@ -85,6 +89,7 @@ class PlantStore extends ChangeNotifier {
       'plants': _plants.map((plant) => plant.toJson()).toList(),
       'deletedPlantIds': _deletedPlantIds.toList()..sort(),
       'analysisHistory': histories,
+      'appPreferences': appPreferences,
     };
   }
 
@@ -95,7 +100,8 @@ class PlantStore extends ChangeNotifier {
     final rawPlants = backup['plants'];
     final rawDeleted = backup['deletedPlantIds'];
     final rawHistory = backup['analysisHistory'];
-    if (rawPlants is! List || rawDeleted is! List || rawHistory is! Map) {
+    final rawAppPreferences = backup['appPreferences'] ?? <String, dynamic>{};
+    if (rawPlants is! List || rawDeleted is! List || rawHistory is! Map || rawAppPreferences is! Map) {
       throw const FormatException('O backup está incompleto ou possui estrutura inválida.');
     }
     final restoredPlants = rawPlants.map((item) {
@@ -122,6 +128,17 @@ class PlantStore extends ChangeNotifier {
     }
     for (final entry in history.entries) {
       await _preferences!.setString(entry.key, entry.value);
+    }
+    for (final key in _preferences!.getKeys().where((key) => key.startsWith('meu_jardim_ai.profile.') || key.startsWith('meu_jardim_ai.notifications.')).toList()) {
+      await _preferences!.remove(key);
+    }
+    for (final entry in rawAppPreferences.entries) {
+      final key = entry.key.toString();
+      if (key.startsWith('meu_jardim_ai.profile.') || key.startsWith('meu_jardim_ai.notifications.')) {
+        final value = entry.value;
+        if (value is String) await _preferences!.setString(key, value);
+        if (value is bool) await _preferences!.setBool(key, value);
+      }
     }
     _plants..clear()..addAll(restoredPlants);
     _deletedPlantIds..clear()..addAll(deleted);
