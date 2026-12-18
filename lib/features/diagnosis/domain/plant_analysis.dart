@@ -54,3 +54,10 @@ class PlantAnalysis {
     'createdAt': createdAt.toIso8601String(),
   };
 }
+
+/// Resultado transportado da tela de IA para o formulário de cadastro.
+class PlantAnalysisDraft {
+  const PlantAnalysisDraft({required this.analysis, required this.imagePath});
+  final PlantAnalysis analysis;
+  final String imagePath;
+}
