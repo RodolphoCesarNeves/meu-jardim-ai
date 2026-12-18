@@ -50,31 +50,16 @@ jobs:
           print("Configured Android app compileSdk = 36.")
           PY
 
-      - name: Set Android compile SDK for all plugin modules
+      - name: Set Android compile SDK for Android library plugins
         run: |
           cat >> android/build.gradle.kts <<'EOF'
 
-          // Apply after all Android library projects have configured their DSL.
-          // AGP versions expose compileSdkVersion with different parameter types.
-          gradle.projectsEvaluated {
-              rootProject.subprojects.forEach { pluginProject ->
-                  val androidExtension = pluginProject.extensions.findByName("android")
-                  if (androidExtension != null) {
-                      val setter = androidExtension.javaClass.methods.firstOrNull {
-                          it.name == "setCompileSdkVersion" && it.parameterCount == 1
-                      }
-                      if (setter != null) {
-                          val parameterType = setter.parameterTypes[0]
-                          val compileSdkValue: Any = when (parameterType) {
-                              java.lang.Integer.TYPE, java.lang.Integer::class.java -> 36
-                              java.lang.String::class.java -> "android-36"
-                              else -> throw GradleException(
-                                  "Unsupported compileSdkVersion setter type: ${parameterType.name}"
-                              )
-                          }
-                          setter.invoke(androidExtension, compileSdkValue)
-                          logger.lifecycle("Configured ${pluginProject.path} compileSdk to Android 36")
-                      }
+          // Configure Android library modules as soon as their plugin is applied,
+          // before AGP reads and locks the compileSdk DSL property.
+          subprojects {
+              plugins.withId("com.android.library") {
+                  extensions.configure<com.android.build.gradle.LibraryExtension> {
+                      compileSdk = 36
                   }
               }
           }
