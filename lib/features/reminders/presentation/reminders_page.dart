@@ -46,7 +46,7 @@ class RemindersPage extends ConsumerWidget {
               leading: Icon(task.isCompleted ? Icons.check_circle : late ? Icons.warning_amber : Icons.eco, color: task.isCompleted ? AppColors.emerald : late ? AppColors.danger : AppColors.emerald),
               title: Text(task.title, style: TextStyle(decoration: task.isCompleted ? TextDecoration.lineThrough : null)),
               subtitle: Text('${entry.plant.name} • a cada ${task.intervalDays} dias\n'
-                '${late ? 'Atrasado há ${task.overdueDays} dias' : dueToday ? 'Vence hoje' : 'Próxima aplicação: ${_date(task.nextDueAt)}'}'),
+                '${task.isCompleted ? 'Concluído em ${task.lastCompletedAt == null ? 'data não informada' : _date(task.lastCompletedAt!)}' : late ? 'Atrasado há ${task.overdueDays} dias' : dueToday ? 'Vence hoje' : 'Próxima aplicação: ${_date(task.nextDueAt)}'}'),
               isThreeLine: true,
               trailing: Checkbox(
                 value: task.isCompleted,
