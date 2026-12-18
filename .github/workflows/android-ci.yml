@@ -54,17 +54,26 @@ jobs:
         run: |
           cat >> android/build.gradle.kts <<'EOF'
 
-          // Apply after every Android library project has evaluated its own DSL.
-          // This prevents plugins such as file_picker from resetting compileSdk to 34.
+          // Apply after all Android library projects have configured their DSL.
+          // AGP versions expose compileSdkVersion with different parameter types.
           gradle.projectsEvaluated {
               rootProject.subprojects.forEach { pluginProject ->
                   val androidExtension = pluginProject.extensions.findByName("android")
                   if (androidExtension != null) {
-                      val compileSdkSetter = androidExtension.javaClass.methods.firstOrNull {
+                      val setter = androidExtension.javaClass.methods.firstOrNull {
                           it.name == "setCompileSdkVersion" && it.parameterCount == 1
                       }
-                      if (compileSdkSetter != null) {
-                          compileSdkSetter.invoke(androidExtension, 36)
+                      if (setter != null) {
+                          val parameterType = setter.parameterTypes[0]
+                          val compileSdkValue: Any = when (parameterType) {
+                              java.lang.Integer.TYPE, java.lang.Integer::class.java -> 36
+                              java.lang.String::class.java -> "android-36"
+                              else -> throw GradleException(
+                                  "Unsupported compileSdkVersion setter type: ${parameterType.name}"
+                              )
+                          }
+                          setter.invoke(androidExtension, compileSdkValue)
+                          logger.lifecycle("Configured ${pluginProject.path} compileSdk to Android 36")
                       }
                   }
               }
