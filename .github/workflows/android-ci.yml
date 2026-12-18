@@ -35,6 +35,29 @@ jobs:
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android .
 
+      - name: Set Android compile SDK to 36
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          if not gradle_file.exists():
+              raise SystemExit("Generated Android Kotlin Gradle file was not found.")
+
+          source = gradle_file.read_text()
+          updated, count = re.subn(
+              r"compileSdk\\s*=\\s*flutter\\.compileSdkVersion",
+              "compileSdk = 36",
+              source,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Could not locate generated Flutter compileSdk setting.")
+          gradle_file.write_text(updated)
+          print("Configured Android compileSdk = 36.")
+          PY
+
       - name: Ensure Android internet permission
         run: |
           python3 - <<'PY'
@@ -49,8 +72,8 @@ jobs:
           permission = 'android.permission.INTERNET'
           if permission not in source:
               source = re.sub(
-                  r'(<manifest\b[^>]*>)',
-                  r'\1\n    <uses-permission android:name="android.permission.INTERNET"/>',
+                  r'(<manifest\\b[^>]*>)',
+                  r'\\1\\n    <uses-permission android:name="android.permission.INTERNET"/>',
                   source,
                   count=1,
               )
@@ -114,7 +137,7 @@ jobs:
 
           source = gradle_file.read_text()
           if "import java.util.Properties" not in source:
-              source = "\n".join(["import java.io.FileInputStream", "import java.util.Properties", "", ""]) + source
+              source = "\\n".join(["import java.io.FileInputStream", "import java.util.Properties", "", ""]) + source
 
           marker = "android {"
           if marker not in source:
