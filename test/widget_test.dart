@@ -12,6 +12,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('MEU JARDIM'), findsOneWidget);
     expect(find.text('Plantas'), findsWidgets);
+    await tester.scrollUntilVisible(find.text('Sensores de solo'), 350, scrollable: find.byType(Scrollable).first);
     expect(find.text('Sensores de solo'), findsOneWidget);
   });
 }
