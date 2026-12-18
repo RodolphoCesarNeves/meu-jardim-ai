@@ -39,22 +39,15 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
-
           gradle_file = Path("android/app/build.gradle.kts")
           if not gradle_file.exists():
               raise SystemExit("Generated Android Kotlin Gradle file was not found.")
 
           source = gradle_file.read_text()
-          updated, count = re.subn(
-              r"compileSdk\\s*=\\s*flutter\\.compileSdkVersion",
-              "compileSdk = 36",
-              source,
-              count=1,
-          )
-          if count != 1:
+          marker = "compileSdk = flutter.compileSdkVersion"
+          if marker not in source:
               raise SystemExit("Could not locate generated Flutter compileSdk setting.")
-          gradle_file.write_text(updated)
+          gradle_file.write_text(source.replace(marker, "compileSdk = 36", 1))
           print("Configured Android compileSdk = 36.")
           PY
 
