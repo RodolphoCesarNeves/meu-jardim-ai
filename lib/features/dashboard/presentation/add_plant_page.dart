@@ -6,6 +6,7 @@ import '../../plants/data/plant_photo_storage.dart';
 import '../../plants/data/plant_providers.dart';
 import '../../plants/domain/plant.dart';
 import '../../diagnosis/domain/plant_analysis.dart';
+import '../../diagnosis/data/plant_analysis_history.dart';
 import '../../diagnosis/presentation/diagnosis_page.dart';
 
 class AddPlantPage extends ConsumerStatefulWidget {
@@ -19,6 +20,7 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
   String _environment = 'Externo', _method = 'Solo', _pot = 'Cerâmica';
   final Set<String> _substrates = {};
   String? _photoPath;
+  PlantAnalysis? _analysis;
   bool _saving = false;
   static const _substrateOptions = ['Cactos e suculentas','Fibra de coco / turfa','Argila expandida (LECA)','Casca / mix para orquídeas','Composto para sementes'];
   @override
@@ -35,9 +37,12 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
     ListTile(leading: const Icon(Icons.photo_library), title: const Text('Escolher da galeria'), onTap: () { Navigator.pop(ctx); _pick(ImageSource.gallery); }),
   ])));
   Future<void> _identifyWithGemini() async {
-    final result = await Navigator.push<PlantAnalysis>(context, MaterialPageRoute(builder: (_) => DiagnosisPage(imagePath: _photoPath)));
-    if (result != null && mounted) {
+    final draft = await Navigator.push<PlantAnalysisDraft>(context, MaterialPageRoute(builder: (_) => DiagnosisPage(imagePath: _photoPath)));
+    final result = draft?.analysis;
+    if (result != null && draft != null && mounted) {
       setState(() {
+        _analysis = result;
+        _photoPath = draft.imagePath;
         if (_name.text.trim().isEmpty || _name.text == 'Planta') _name.text = result.commonName;
         if (_species.text.trim().isEmpty || _species.text == 'Não identificada') _species.text = result.scientificName;
       });
@@ -50,13 +55,28 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
     final id = DateTime.now().microsecondsSinceEpoch.toString();
     try {
       final photo = _photoPath == null ? null : await PlantPhotoStorage().persist(_photoPath!, id);
-      final plant = Plant(id:id, name:_name.text.trim(), scientificName:_species.text.trim(), health:100,
+      final analysis = _analysis;
+      final careTasks = analysis == null ? <PlantCareTask>[] : analysis.careRecommendations
+          .where((item) => item.trim().isNotEmpty)
+          .toSet()
+          .map((item) => PlantCareTask(
+            id: '${id}_ai_${analysis.careRecommendations.indexOf(item)}',
+            title: item.trim(),
+            intervalDays: 7,
+            nextDueAt: DateTime.now(),
+            plannedStartAt: DateTime.now(),
+            isRecurring: false,
+            notes: 'Recomendação gerada pela IA. Edite o planejamento e a frequência conforme a necessidade da planta.',
+          )).toList();
+      final plant = Plant(id:id, name:_name.text.trim(), scientificName:_species.text.trim(), health:analysis?.healthScore ?? 100,
         location:_location.text.trim().isEmpty ? 'Não informado' : _location.text.trim(),
-        nextTask:'Avaliar necessidades de rega', overdueDays:0, imagePath:photo,
+        nextTask:careTasks.isEmpty ? 'Avaliar necessidades de rega' : careTasks.first.title,
+        overdueDays:0, imagePath:photo, photos:photo == null ? const [] : [photo], careTasks:careTasks,
         environment:_environment == 'Interno' ? PlantEnvironment.indoor : PlantEnvironment.outdoor,
         method:switch (_method) {'Hidroponia'=>GrowingMethod.hydroponic,'Semi-hidroponia'=>GrowingMethod.semiHydroponic,_=>GrowingMethod.soil},
         potSize:_potSize.text.trim(), potType:_pot, substrates:_substrates.toList(), createdAt:DateTime.now());
       await ref.read(plantStoreProvider).add(plant);
+      if (analysis != null) await PlantAnalysisHistory().save(id, analysis);
       if (mounted) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Planta cadastrada e salva neste dispositivo.'))); Navigator.pop(context); }
     } catch(e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Falha ao salvar: $e'))); }
     finally { if (mounted) setState(()=>_saving=false); }
@@ -66,6 +86,7 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
     body:SafeArea(child:Form(key:_form,child:ListView(padding:const EdgeInsets.fromLTRB(18,18,18,32),children:[
       OutlinedButton.icon(onPressed:_photoOptions,icon:const Icon(Icons.add_a_photo),label:Text(_photoPath==null?'Adicionar foto':'Trocar foto')),
       OutlinedButton.icon(onPressed:_identifyWithGemini,icon:const Icon(Icons.auto_awesome),label:const Text('Identificar com Gemini')),
+      if (_analysis!=null) Card(child: ListTile(leading: const Icon(Icons.auto_awesome), title: const Text('Diagnóstico de IA anexado'), subtitle: Text('${_analysis!.careRecommendations.length} recomendações serão incluídas no cronograma.'))),
       if (_photoPath!=null) Padding(padding:const EdgeInsets.symmetric(vertical:10),child:ClipRRect(borderRadius:BorderRadius.circular(14),child:Image.file(File(_photoPath!),height:170,fit:BoxFit.cover))),
       TextFormField(controller:_name,decoration:const InputDecoration(labelText:'Nome popular *'),validator:(v)=>v==null||v.trim().isEmpty?'Informe o nome da planta.':null),
       TextFormField(controller:_species,decoration:const InputDecoration(labelText:'Espécie / nome científico')),
