@@ -114,10 +114,27 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
           savedPath = await PlantPhotoStorage().persist(path, current.id);
         }
         final updatedPhotos = <String>{...current.photos, savedPath}.toList();
+        final existingTitles = current.careTasks.map((task) => task.title.toLowerCase().trim()).toSet();
+        final generatedTasks = result.careRecommendations
+            .where((item) => item.trim().isNotEmpty && !existingTitles.contains(item.toLowerCase().trim()))
+            .toList()
+            .asMap()
+            .entries
+            .map((entry) => PlantCareTask(
+              id: '${current.id}_ai_${DateTime.now().microsecondsSinceEpoch}_${entry.key}',
+              title: entry.value.trim(),
+              intervalDays: 7,
+              nextDueAt: DateTime.now(),
+              plannedStartAt: DateTime.now(),
+              isRecurring: false,
+              notes: 'Recomendação gerada pela IA. Edite o planejamento e a frequência conforme a necessidade da planta.',
+            ))
+            .toList();
         await ref.read(plantStoreProvider).update(current.copyWith(
           health: result.healthScore,
           photos: updatedPhotos,
-          imagePath: current.imagePath ?? savedPath,
+          imagePath: savedPath,
+          careTasks: [...current.careTasks, ...generatedTasks],
         ));
       }
       if (mounted) {
@@ -199,7 +216,7 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
             const SizedBox(height: 18),
             _analysisCard(_analysis!),
             if (widget.plant == null) FilledButton.icon(
-              onPressed: () => Navigator.pop(context, _analysis),
+              onPressed: () => Navigator.pop(context, PlantAnalysisDraft(analysis: _analysis!, imagePath: _imagePath!)),
               icon: const Icon(Icons.check),
               label: const Text('Usar identificação no cadastro'),
             ),

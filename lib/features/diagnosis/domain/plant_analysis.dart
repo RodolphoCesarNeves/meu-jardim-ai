@@ -38,7 +38,7 @@ class PlantAnalysis {
       possibleIssues: strings(json['possibleIssues']),
       careRecommendations: strings(json['careRecommendations']),
       uncertainty: (json['uncertainty'] ?? 'A imagem não permite uma conclusão segura.').toString(),
-      createdAt: DateTime.now(),
+      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
     );
   }
 
@@ -53,4 +53,11 @@ class PlantAnalysis {
     'uncertainty': uncertainty,
     'createdAt': createdAt.toIso8601String(),
   };
+}
+
+/// Resultado transportado da tela de IA para o formulário de cadastro.
+class PlantAnalysisDraft {
+  const PlantAnalysisDraft({required this.analysis, required this.imagePath});
+  final PlantAnalysis analysis;
+  final String imagePath;
 }

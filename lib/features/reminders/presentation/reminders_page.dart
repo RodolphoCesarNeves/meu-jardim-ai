@@ -18,7 +18,7 @@ class RemindersPage extends ConsumerWidget {
         for (final task in plant.careTasks) (plant: plant, task: task),
     ]..sort((a, b) => a.task.nextDueAt.compareTo(b.task.nextDueAt));
     final overdue = entries.where((entry) => entry.task.isOverdue).length;
-    final dueSoon = entries.where((entry) => !entry.task.isOverdue &&
+    final dueSoon = entries.where((entry) => !entry.task.isCompleted && !entry.task.isOverdue &&
       entry.task.nextDueAt.isBefore(DateTime.now().add(const Duration(days: 3)))).length;
 
     return Scaffold(
@@ -43,18 +43,21 @@ class RemindersPage extends ConsumerWidget {
           return Card(
             color: late ? const Color(0xFF3F2222) : null,
             child: ListTile(
-              leading: Icon(late ? Icons.warning_amber : Icons.eco, color: late ? AppColors.danger : AppColors.emerald),
-              title: Text(task.title),
+              leading: Icon(task.isCompleted ? Icons.check_circle : late ? Icons.warning_amber : Icons.eco, color: task.isCompleted ? AppColors.emerald : late ? AppColors.danger : AppColors.emerald),
+              title: Text(task.title, style: TextStyle(decoration: task.isCompleted ? TextDecoration.lineThrough : null)),
               subtitle: Text('${entry.plant.name} • a cada ${task.intervalDays} dias\n'
-                '${late ? 'Atrasado há ${task.overdueDays} dias' : dueToday ? 'Vence hoje' : 'Próxima aplicação: ${_date(task.nextDueAt)}'}'),
+                '${task.isCompleted ? 'Concluído em ${task.lastCompletedAt == null ? 'data não informada' : _date(task.lastCompletedAt!)}' : late ? 'Atrasado há ${task.overdueDays} dias' : dueToday ? 'Vence hoje' : 'Próxima aplicação: ${_date(task.nextDueAt)}'}'),
               isThreeLine: true,
-              trailing: IconButton(
-                tooltip: 'Marcar como feito',
-                icon: const Icon(Icons.check_circle_outline, color: AppColors.emerald),
-                onPressed: () async {
-                  final updatedTasks = entry.plant.careTasks.map((item) => item.id == task.id ? item.complete() : item).toList();
+              trailing: Checkbox(
+                value: task.isCompleted,
+                activeColor: AppColors.emerald,
+                checkColor: Colors.white,
+                onChanged: (checked) async {
+                  final updatedTasks = entry.plant.careTasks.map((item) {
+                    if (item.id != task.id) return item;
+                    return checked == true ? item.complete() : item.reopen();
+                  }).toList();
                   await ref.read(plantStoreProvider).update(entry.plant.copyWith(careTasks: updatedTasks));
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('"${task.title}" concluído. Próxima data calculada para ${_date(DateTime.now().add(Duration(days: task.intervalDays)))}.')));
                 },
               ),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlantDetailPage(plant: entry.plant))),

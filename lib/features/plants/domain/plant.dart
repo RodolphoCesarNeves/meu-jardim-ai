@@ -8,7 +8,11 @@ class PlantCareTask {
     required this.intervalDays,
     required this.nextDueAt,
     this.lastCompletedAt,
+    this.previousDueAt,
+    this.plannedStartAt,
     this.notes = '',
+    this.isCompleted = false,
+    this.isRecurring = true,
   }) : assert(intervalDays > 0);
 
   final String id;
@@ -16,28 +20,69 @@ class PlantCareTask {
   final int intervalDays;
   final DateTime nextDueAt;
   final DateTime? lastCompletedAt;
+  final DateTime? previousDueAt;
+  final DateTime? plannedStartAt;
   final String notes;
+  final bool isCompleted;
+  final bool isRecurring;
 
-  bool get isOverdue => DateTime.now().isAfter(nextDueAt) && !_sameDay(DateTime.now(), nextDueAt);
+  bool get isOverdue => !isCompleted && DateTime.now().isAfter(nextDueAt) && !_sameDay(DateTime.now(), nextDueAt);
   int get overdueDays => isOverdue ? DateTime.now().difference(nextDueAt).inDays : 0;
-  bool get isDueToday => _sameDay(DateTime.now(), nextDueAt);
+  bool get isDueToday => !isCompleted && _sameDay(DateTime.now(), nextDueAt);
 
   PlantCareTask complete([DateTime? completedAt]) {
     final completed = completedAt ?? DateTime.now();
-    return copyWith(lastCompletedAt: completed, nextDueAt: completed.add(Duration(days: intervalDays)));
+    return copyWith(
+      lastCompletedAt: completed,
+      previousDueAt: nextDueAt,
+      nextDueAt: isRecurring ? completed.add(Duration(days: intervalDays)) : nextDueAt,
+      isCompleted: true,
+    );
   }
 
-  PlantCareTask copyWith({DateTime? nextDueAt, DateTime? lastCompletedAt}) => PlantCareTask(
-    id: id, title: title, intervalDays: intervalDays,
+  PlantCareTask reopen() => copyWith(
+    nextDueAt: previousDueAt ?? nextDueAt,
+    clearLastCompletedAt: true,
+    clearPreviousDueAt: true,
+    isCompleted: false,
+  );
+
+  PlantCareTask copyWith({
+    String? title,
+    int? intervalDays,
+    DateTime? nextDueAt,
+    DateTime? lastCompletedAt,
+    DateTime? previousDueAt,
+    DateTime? plannedStartAt,
+    String? notes,
+    bool? isCompleted,
+    bool? isRecurring,
+    bool clearLastCompletedAt = false,
+    bool clearPreviousDueAt = false,
+  }) => PlantCareTask(
+    id: id,
+    title: title ?? this.title,
+    intervalDays: intervalDays ?? this.intervalDays,
     nextDueAt: nextDueAt ?? this.nextDueAt,
-    lastCompletedAt: lastCompletedAt ?? this.lastCompletedAt,
-    notes: notes,
+    lastCompletedAt: clearLastCompletedAt ? null : lastCompletedAt ?? this.lastCompletedAt,
+    previousDueAt: clearPreviousDueAt ? null : previousDueAt ?? this.previousDueAt,
+    plannedStartAt: plannedStartAt ?? this.plannedStartAt,
+    notes: notes ?? this.notes,
+    isCompleted: isCompleted ?? this.isCompleted,
+    isRecurring: isRecurring ?? this.isRecurring,
   );
 
   Map<String, Object?> toJson() => {
-    'id': id, 'title': title, 'intervalDays': intervalDays,
+    'id': id,
+    'title': title,
+    'intervalDays': intervalDays,
     'nextDueAt': nextDueAt.toIso8601String(),
-    'lastCompletedAt': lastCompletedAt?.toIso8601String(), 'notes': notes,
+    'lastCompletedAt': lastCompletedAt?.toIso8601String(),
+    'previousDueAt': previousDueAt?.toIso8601String(),
+    'plannedStartAt': plannedStartAt?.toIso8601String(),
+    'notes': notes,
+    'isCompleted': isCompleted,
+    'isRecurring': isRecurring,
   };
 
   factory PlantCareTask.fromJson(Map<String, dynamic> json) => PlantCareTask(
@@ -46,7 +91,11 @@ class PlantCareTask {
     intervalDays: ((json['intervalDays'] as num?)?.toInt() ?? 7).clamp(1, 3650),
     nextDueAt: DateTime.tryParse(json['nextDueAt'] as String? ?? '') ?? DateTime.now(),
     lastCompletedAt: DateTime.tryParse(json['lastCompletedAt'] as String? ?? ''),
+    previousDueAt: DateTime.tryParse(json['previousDueAt'] as String? ?? ''),
+    plannedStartAt: DateTime.tryParse(json['plannedStartAt'] as String? ?? ''),
     notes: json['notes'] as String? ?? '',
+    isCompleted: json['isCompleted'] as bool? ?? false,
+    isRecurring: json['isRecurring'] as bool? ?? true,
   );
 }
 
