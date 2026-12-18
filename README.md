@@ -71,3 +71,48 @@ Para Android:
     flutter build apk --release --dart-define=PLANT_AI_API_URL=https://SUA-URL
 
 Cadastro, histórico e fotografias permanecem locais ao dispositivo. Sincronização/backup em nuvem não faz parte desta implementação.
+
+
+## Cotas, custos e uso gratuito (consultado em 18/12/2026)
+
+A cadeia de fallback não torna todos os provedores gratuitos. O comportamento depende das credenciais configuradas:
+
+| Provedor | Modelo multimodal configurado | Condição de uso |
+|---|---|---|
+| Gemini | `gemini-3.8-flash` | Cota gratuita da Gemini API conforme projeto, modelo e região; limites podem mudar. |
+| Groq | `qwen/qwen3.8-27b` | API com cobrança por tokens para este modelo: consulte preço vigente antes de cadastrar `GROQ_API_KEY`. Não trate como provedor gratuito. |
+| Cloudflare Workers AI | `@cf/qwen/qwen3.8-27b` | Alocação gratuita publicada de 10.000 Neurons/dia no Workers Free; no plano pago, consumo acima da franquia é cobrado. No plano Free, exceder a alocação pode bloquear novas execuções até o reset. |
+| OpenRouter | `openrouter/free` | Roteador gratuito com modelos compatíveis com imagens quando disponíveis. O limite gratuito publicado é 50 requisições/dia e 20/minuto; disponibilidade e modelos variam. |
+
+**Controle de custos:** o Worker só tenta Groq e OpenRouter quando suas respectivas chaves são cadastradas. Ao cadastrar uma chave Groq, você habilita uma API cujo modelo atual tem preço por token. Cloudflare Workers AI é habilitado pela binding `AI`; acompanhe o consumo no painel e confira o plano da conta. Não há garantia de capacidade ilimitada nem de ausência de custos se a conta/provedor estiver em plano pago.
+
+Links oficiais para conferir limites e preços antes de ativar:
+- Gemini API: https://ai.google.dev/gemini-api/docs/rate-limits
+- Groq Qwen 3.8 27B (visão, preço e limites): https://console.groq.com/docs/model/qwen/qwen3.8-27b
+- Cloudflare Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- OpenRouter Free Router: https://openrouter.ai/docs/guides/routing/routers/free-router
+- OpenRouter limits: https://openrouter.ai/docs/api-reference/limits
+
+## Deploy e validação de produção
+
+Após integrar código novo na branch `main`, o GitHub Actions testa o Worker e o Flutter e gera o APK assinado como artefato. Isso não publica automaticamente a nova versão do Worker no Cloudflare.
+
+Para ativar os provedores no ambiente de produção:
+1. Atualize o repositório local com `git checkout main` e `git pull origin main`.
+2. No diretório `worker`, execute `npm install` e `npm test`.
+3. Cadastre somente as chaves que pretende utilizar com `npx wrangler secret put GROQ_API_KEY` e/ou `npx wrangler secret put OPENROUTER_API_KEY`. Nunca cole chaves no chat, no README ou no código.
+4. Faça deploy com `npx wrangler deploy`.
+5. Consulte `GET /health`: a resposta lista os provedores efetivamente configurados, sem revelar credenciais.
+6. Execute análises reais de fotografias e confira os logs sanitizados com `npx wrangler tail`.
+
+Os testes do CI usam respostas simuladas para verificar a ordem e a lógica de fallback. Eles não consomem cotas reais nem provam que uma chave, uma conta ou o serviço externo está liberado. É necessário realizar uma validação de produção com credenciais próprias.
+
+## Histórico desta entrega — PR #12
+
+- Adicionado fallback multimodal Gemini → Groq Vision → Cloudflare Workers AI → OpenRouter Free.
+- Mantido um contrato JSON comum para identificação, confiança, saúde, sinais observados, hipóteses, recomendações e incertezas.
+- Incluída validação/normalização das respostas e metadados técnicos sem chaves, imagens ou observações pessoais nos logs.
+- Adicionados testes simulados de prioridade, fallback, cota esgotada, imagem inválida e não exposição de segredos.
+- PR: https://github.com/RodolphoCesarNeves/meu-jardim-ai/pull/12
+- Merge commit: `58f97af33239b7c1ad2cf4cd62f5b918ed5769cd`
+- CI e APK assinado: https://github.com/RodolphoCesarNeves/meu-jardim-ai/actions/runs/50334469516
