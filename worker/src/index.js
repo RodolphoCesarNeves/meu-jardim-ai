@@ -8,6 +8,17 @@ const DEFAULT_MODELS = {
 };
 const PROVIDER_TIMEOUT_MS = 11000;
 const TOTAL_TIMEOUT_MS = 44000;
+const CIRCUIT_COOLDOWNS_MS = { quota: 60000, server: 30000, network: 15000 };
+const providerCooldowns = new Map();
+
+export function resetProviderHealth() { providerCooldowns.clear(); }
+function providerKey(provider) { return provider.name + ":" + provider.model; }
+function cooldownFor(error) {
+  if (error.status === 429 || error.code === "RESOURCE_EXHAUSTED") return CIRCUIT_COOLDOWNS_MS.quota;
+  if (error.status >= 500 && error.status < 600) return CIRCUIT_COOLDOWNS_MS.server;
+  if (error.status === 0 || error.code === "NETWORK_ERROR" || error.code === "TIMEOUT") return CIRCUIT_COOLDOWNS_MS.network;
+  return 0;
+}
 const PROMPT = [
   "Você é especialista em horticultura e fitossanidade. Analise cuidadosamente a fotografia e o contexto.",
   "Retorne somente JSON válido com as chaves commonName, scientificName, identificationConfidence, healthScore, observedSigns, possibleIssues, careRecommendations, uncertainty.",
@@ -170,6 +181,12 @@ async function analyze(env, image, mime, context) {
   }
   const started = Date.now(), attempts = [];
   for (const provider of providers) {
+    const key = providerKey(provider), coolingUntil = providerCooldowns.get(key) || 0;
+    if (coolingUntil > Date.now()) {
+      attempts.push({ provider: provider.name, status: 503, code: "CIRCUIT_OPEN", retryAfterSeconds: Math.ceil((coolingUntil - Date.now()) / 1000) });
+      continue;
+    }
+    if (coolingUntil) providerCooldowns.delete(key);
     const remaining = TOTAL_TIMEOUT_MS - (Date.now() - started);
     if (remaining < 1200) break;
     const timeout = Math.min(PROVIDER_TIMEOUT_MS, remaining);
@@ -179,10 +196,13 @@ async function analyze(env, image, mime, context) {
       else if (provider.name === "groq" || provider.name === "openrouter") data = await callCompatible(env, provider.name, provider.model, image, mime, context, timeout);
       else data = await callCloudflare(env, provider.model, image, context, timeout);
       const normalized = normalizeAnalysis(data);
+      providerCooldowns.delete(key);
       console.log("Plant AI success", JSON.stringify({ provider: provider.name, model: provider.model, fallbackCount: attempts.length }));
       return { data: normalized, provider: provider.name, model: provider.model, attempts };
     } catch (error) {
-      attempts.push({ provider: provider.name, status: Number.isInteger(error.status) ? error.status : 503, code: String(error.code || "PROVIDER_ERROR").slice(0, 80) });
+      const cooldown = cooldownFor(error);
+      if (cooldown) providerCooldowns.set(key, Date.now() + cooldown);
+      attempts.push({ provider: provider.name, status: Number.isInteger(error.status) ? error.status : 503, code: String(error.code || "PROVIDER_ERROR").slice(0, 80), ...(cooldown ? { retryAfterSeconds: Math.ceil(cooldown / 1000) } : {}) });
       console.warn("Plant AI provider failed", JSON.stringify(attempts[attempts.length - 1]));
     }
   }
@@ -194,7 +214,7 @@ export default {
     const origin = request.headers.get("origin") || "*", path = new URL(request.url).pathname;
     if (request.method === "OPTIONS") return json({}, 204, origin);
     if (request.method === "GET" && path === "/health") {
-      const providers = configuredProviders(env).map((item) => ({ name: item.name, model: item.model }));
+      const providers = configuredProviders(env).map((item) => ({ name: item.name, model: item.model, cooldownSeconds: Math.max(0, Math.ceil(((providerCooldowns.get(providerKey(item)) || 0) - Date.now()) / 1000)) }));
       return json({ status: "ok", service: "meu-jardim-ai", ai: providers.length > 0, providers }, 200, origin);
     }
     if (request.method !== "POST" || path !== "/v1/analyze-plant") return json({ error: { code: "NOT_FOUND", message: "Endpoint não encontrado." } }, 404, origin);

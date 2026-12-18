@@ -1,6 +1,7 @@
-import test from "node:test";
+import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import worker, { extractModelText, normalizeAnalysis } from "../src/index.js";
+import worker, { extractModelText, normalizeAnalysis, resetProviderHealth } from "../src/index.js";
+beforeEach(() => resetProviderHealth());
 
 const analysis = {
   commonName: "Jiboia", scientificName: "Epipremnum aureum",
@@ -97,7 +98,10 @@ test("uses OpenRouter free vision router as final fallback", async () => {
   globalThis.fetch = async (url, options) => {
     count++;
     if (String(url).includes("generativelanguage") || String(url).includes("groq.com")) return new Response(JSON.stringify({ error: { status: "RESOURCE_EXHAUSTED" } }), { status: 429 });
-    assert.equal(JSON.parse(options.body).model, "openrouter/free");
+    const requestBody = JSON.parse(options.body);
+    assert.equal(requestBody.model, "openrouter/free");
+    assert.equal(requestBody.messages[1].content[1].image_url.url, "data:image/jpeg;base64,AQIDBA==");
+    assert.deepEqual(requestBody.response_format, { type: "json_object" });
     return new Response(JSON.stringify(compatible));
   };
   try {
@@ -116,4 +120,29 @@ test("returns safe metadata when all providers exhaust quota", async () => {
     assert.equal(body.error.providerAttempts[0].status, 429);
     assert.doesNotMatch(JSON.stringify(body), /private-secret/);
   } finally { globalThis.fetch = original; }
+});
+
+test("opens a temporary circuit after provider quota exhaustion", async () => {
+  const original = globalThis.fetch; let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response(JSON.stringify({ error: { status: "RESOURCE_EXHAUSTED" } }), { status: 429 });
+  };
+  try {
+    const first = await worker.fetch(makeRequest(), { GEMINI_API_KEY: "g" });
+    const second = await worker.fetch(makeRequest(), { GEMINI_API_KEY: "g" });
+    const firstBody = await first.json(), secondBody = await second.json();
+    assert.equal(first.status, 503);
+    assert.equal(second.status, 503);
+    assert.equal(calls, 1, "the provider must not be called again during cooldown");
+    assert.equal(secondBody.error.providerAttempts[0].code, "CIRCUIT_OPEN");
+    const health = await worker.fetch(new Request("https://worker.test/health"), { GEMINI_API_KEY: "g" });
+    const healthBody = await health.json();
+    assert.ok(healthBody.providers[0].cooldownSeconds > 0);
+    assert.doesNotMatch(JSON.stringify(healthBody), /(^|[^a-z])g([^a-z]|$)/i);
+    assert.ok(firstBody.error.providerAttempts[0].retryAfterSeconds >= 60);
+  } finally {
+    globalThis.fetch = original;
+    resetProviderHealth();
+  }
 });
