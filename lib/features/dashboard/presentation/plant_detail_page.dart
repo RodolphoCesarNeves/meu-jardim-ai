@@ -14,21 +14,46 @@ class PlantDetailPage extends ConsumerWidget {
   Color _healthColor(int value) => value < 35 ? AppColors.danger : value < 70 ? AppColors.amber : AppColors.emerald;
   String _date(DateTime value) => '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
 
-  Future<void> _addCare(BuildContext context, WidgetRef ref, Plant current) async {
-    final title = TextEditingController();
-    final interval = TextEditingController(text: '7');
-    final notes = TextEditingController();
-    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Adicionar cuidado recorrente'),
-      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: title, decoration: const InputDecoration(labelText: 'Cuidado (ex.: regar, inspecionar)')),
-        TextField(controller: interval, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Repetir a cada quantos dias?')),
-        TextField(controller: notes, decoration: const InputDecoration(labelText: 'Observações (opcional)')),
-      ])),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Adicionar')),
-      ],
+  Future<void> _editCare(BuildContext context, WidgetRef ref, Plant current, {PlantCareTask? existing}) async {
+    final title = TextEditingController(text: existing?.title ?? '');
+    final interval = TextEditingController(text: (existing?.intervalDays ?? 7).toString());
+    final notes = TextEditingController(text: existing?.notes ?? '');
+    var plannedStart = existing?.plannedStartAt ?? existing?.nextDueAt ?? DateTime.now();
+    var recurring = existing?.isRecurring ?? true;
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialogState) => AlertDialog(
+        title: Text(existing == null ? 'Adicionar cuidado' : 'Editar cuidado'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: title, decoration: const InputDecoration(labelText: 'Cuidado (ex.: regar, inspecionar)')),
+          TextField(controller: interval, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Repetir a cada quantos dias?')),
+          TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'Observações (opcional)')),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Cuidado recorrente'),
+            value: recurring,
+            onChanged: (value) => setDialogState(() => recurring = value),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.calendar_month),
+            title: const Text('Data inicial do planejamento'),
+            subtitle: Text(_date(plannedStart)),
+            onTap: () async {
+              final picked = await showDatePicker(
+                context: ctx,
+                initialDate: plannedStart,
+                firstDate: DateTime(2000),
+                lastDate: DateTime.now().add(const Duration(days: 3650)),
+              );
+              if (picked != null) setDialogState(() => plannedStart = picked);
+            },
+          ),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(existing == null ? 'Adicionar' : 'Salvar')),
+        ],
+      ),
     ));
     if (accepted == true) {
       final days = int.tryParse(interval.text.trim());
@@ -36,14 +61,46 @@ class PlantDetailPage extends ConsumerWidget {
         if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe um cuidado e uma frequência entre 1 e 3650 dias.')));
       } else {
         final task = PlantCareTask(
-          id: DateTime.now().microsecondsSinceEpoch.toString(),
-          title: title.text.trim(), intervalDays: days,
-          nextDueAt: DateTime.now().add(Duration(days: days)), notes: notes.text.trim(),
+          id: existing?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+          title: title.text.trim(),
+          intervalDays: days,
+          nextDueAt: existing == null ? plannedStart : (existing.isCompleted ? existing.nextDueAt : plannedStart),
+          plannedStartAt: plannedStart,
+          lastCompletedAt: existing?.lastCompletedAt,
+          previousDueAt: existing?.previousDueAt,
+          isCompleted: existing?.isCompleted ?? false,
+          isRecurring: recurring,
+          notes: notes.text.trim(),
         );
-        await ref.read(plantStoreProvider).update(current.copyWith(careTasks: [...current.careTasks, task]));
+        final tasks = [...current.careTasks];
+        final index = tasks.indexWhere((item) => item.id == task.id);
+        if (index < 0) {
+          tasks.add(task);
+        } else {
+          tasks[index] = task;
+        }
+        await ref.read(plantStoreProvider).update(current.copyWith(careTasks: tasks));
       }
     }
-    title.dispose(); interval.dispose(); notes.dispose();
+    title.dispose();
+    interval.dispose();
+    notes.dispose();
+  }
+
+  Future<void> _deleteCare(BuildContext context, WidgetRef ref, Plant current, PlantCareTask task) async {
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Excluir cuidado?'),
+      content: Text('Deseja excluir "${task.title}" do cronograma?'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Excluir')),
+      ],
+    ));
+    if (confirmed == true) {
+      await ref.read(plantStoreProvider).update(current.copyWith(
+        careTasks: current.careTasks.where((item) => item.id != task.id).toList(),
+      ));
+    }
   }
 
   @override
@@ -110,24 +167,43 @@ class PlantDetailPage extends ConsumerWidget {
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             const Expanded(child: Text('Cronograma de cuidados', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-            IconButton(onPressed: () => _addCare(context, ref, current), icon: const Icon(Icons.add_circle, color: AppColors.emerald), tooltip: 'Adicionar cuidado'),
+            IconButton(onPressed: () => _editCare(context, ref, current), icon: const Icon(Icons.add_circle, color: AppColors.emerald), tooltip: 'Adicionar cuidado'),
           ]),
           if (tasks.isEmpty) const Text('Cadastre cuidados com frequência para criar lembretes recorrentes.')
           else ...tasks.map((task) {
             final overdue = task.isOverdue;
-            final status = overdue ? 'Atrasado há ${task.overdueDays} dias' : task.isDueToday ? 'Vence hoje' : 'Próxima aplicação: ${_date(task.nextDueAt)}';
+            final status = task.isCompleted ? 'Concluído' : overdue ? 'Atrasado há ${task.overdueDays} dias' : task.isDueToday ? 'Vence hoje' : 'Próxima aplicação: ${_date(task.nextDueAt)}';
             return Container(
               margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: overdue ? const Color(0xFF4A2424) : AppColors.moss, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: task.isCompleted ? AppColors.emerald.withValues(alpha: .14) : overdue ? const Color(0xFF4A2424) : AppColors.moss, borderRadius: BorderRadius.circular(12)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Expanded(child: Text(task.title, style: const TextStyle(fontWeight: FontWeight.w600))),
-                  Checkbox(value: false, onChanged: (_) async {
-                    final updatedTasks = current.careTasks.map((item) => item.id == task.id ? item.complete() : item).toList();
-                    await ref.read(plantStoreProvider).update(current.copyWith(careTasks: updatedTasks));
-                  }),
+                  Expanded(child: Text(task.title, style: TextStyle(fontWeight: FontWeight.w600, decoration: task.isCompleted ? TextDecoration.lineThrough : null))),
+                  Checkbox(
+                    value: task.isCompleted,
+                    activeColor: AppColors.emerald,
+                    checkColor: Colors.white,
+                    onChanged: (checked) async {
+                      final updatedTasks = current.careTasks.map((item) {
+                        if (item.id != task.id) return item;
+                        return checked == true ? item.complete() : item.reopen();
+                      }).toList();
+                      await ref.read(plantStoreProvider).update(current.copyWith(careTasks: updatedTasks));
+                    },
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Ações do cuidado',
+                    onSelected: (action) {
+                      if (action == 'edit') _editCare(context, ref, current, existing: task);
+                      if (action == 'delete') _deleteCare(context, ref, current, task);
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit), title: Text('Editar'))),
+                      PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Excluir'))),
+                    ],
+                  ),
                 ]),
-                Text('A cada ${task.intervalDays} dias • $status', style: TextStyle(color: overdue ? AppColors.danger : AppColors.muted)),
+                Text('${task.isRecurring ? 'A cada ${task.intervalDays} dias' : 'Cuidado pontual'} • $status', style: TextStyle(color: overdue ? AppColors.danger : task.isCompleted ? AppColors.emerald : AppColors.muted)),
                 if (task.lastCompletedAt != null) Text('Última aplicação: ${_date(task.lastCompletedAt!)}', style: const TextStyle(fontSize: 12)),
                 if (task.notes.isNotEmpty) Text(task.notes, style: const TextStyle(fontSize: 12)),
               ]),
