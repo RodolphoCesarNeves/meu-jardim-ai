@@ -12,7 +12,7 @@ O Cloudflare Worker centraliza as chamadas e mantém as chaves fora do APK. A or
 3. Cloudflare Workers AI (Qwen 3.8 27B, binding AI).
 4. OpenRouter Free Router (seleciona modelo gratuito compatível com imagem).
 
-O Worker tenta o próximo provedor quando o anterior falha, atinge limite, fica indisponível ou devolve resposta inválida. O contrato JSON permanece padronizado e inclui provedor, modelo, uso de fallback e metadados seguros das tentativas. Imagens, chaves e observações não são registradas nos logs.
+O Worker tenta o próximo provedor quando o anterior falha, atinge limite, fica indisponível ou devolve resposta inválida. O contrato JSON permanece padronizado e inclui provedor, modelo, uso de fallback e metadados seguros das tentativas. Imagens, chaves e observações não são registradas nos logs. Após erros de quota (429), servidor (5xx) ou rede/timeout, um circuit breaker temporário evita insistir no provedor durante o período de recuperação. O cooldown é mantido em memória por instância do Worker (best effort; não é um contador global de cotas).
 
 Planos gratuitos têm limites independentes e variáveis. O fallback reduz indisponibilidade, mas não cria capacidade ilimitada nem garante disponibilidade contínua.
 
@@ -60,7 +60,7 @@ Cadastre cada chave como Cloudflare Worker Secret; nunca no APK ou no repositór
     cd worker
     npm test
 
-Os testes simulam o contrato, validação de imagem, CORS, prioridade Gemini, fallback Gemini para Groq, Cloudflare e OpenRouter, esgotamento de cotas e ausência de vazamento de credenciais. São testes automatizados simulados; não substituem chamadas reais com credenciais configuradas.
+Os testes simulam o contrato, validação de imagem, CORS, prioridade Gemini, fallback Gemini para Groq, Cloudflare e OpenRouter, payloads multimodais, esgotamento de cotas, circuit breaker/cooldown e ausência de vazamento de credenciais. São testes automatizados simulados; não substituem chamadas reais com credenciais configuradas.
 
 Para Android:
 
@@ -116,3 +116,20 @@ Os testes do CI usam respostas simuladas para verificar a ordem e a lógica de f
 - PR: https://github.com/RodolphoCesarNeves/meu-jardim-ai/pull/12
 - Merge commit: `58f97af33239b7c1ad2cf4cd62f5b918ed5769cd`
 - CI e APK assinado: https://github.com/RodolphoCesarNeves/meu-jardim-ai/actions/runs/50334469516
+
+
+## Circuit breaker e diagnóstico de disponibilidade
+
+O Worker aplica cooldown temporário por provedor/modelo dentro de cada instância:
+- HTTP 429 / quota: 60 segundos.
+- HTTP 5xx: 30 segundos.
+- Timeout ou falha de rede: 15 segundos.
+- Resposta bem-sucedida: limpa o cooldown daquele provedor.
+
+A rota `GET /health` inclui `cooldownSeconds` para cada provedor configurado. Esse mecanismo reduz chamadas repetidas a provedores que acabaram de falhar, mas a memória é local à instância e pode ser reiniciada ou variar entre regiões; portanto não substitui rate limiting, métricas globais nem os limites oficiais dos fornecedores.
+
+O OpenRouter Free Router declara filtrar modelos que atendem aos recursos necessários, incluindo compreensão de imagens. Consulte:
+- https://openrouter.ai/openrouter/free
+- https://openrouter.ai/docs/guides/routing/routers/free-router
+- https://console.groq.com/docs/vision
+- https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/
