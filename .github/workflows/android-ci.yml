@@ -93,7 +93,7 @@ jobs:
           for gradle_file in candidates:
               source = gradle_file.read_text()
               updated, count = re.subn(
-                  r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)\\d+",
+                  r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)\d+",
                   r"\g<1>36",
                   source,
               )
