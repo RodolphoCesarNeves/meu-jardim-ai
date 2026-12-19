@@ -140,16 +140,25 @@ class PlantStore extends ChangeNotifier {
       final raw = _preferences!.getString(key);
       if (raw != null) histories[key] = jsonDecode(raw);
     }
+    const maxPhotoBytes = 8 * 1024 * 1024;
+    const maxTotalPhotoBytes = 24 * 1024 * 1024;
+    var totalPhotoBytes = 0;
     final photoAssets = <String, Object?>{};
     for (final plant in _plants) {
       for (final photoPath in plant.allPhotos) {
         if (photoAssets.containsKey(photoPath)) continue;
         final photoFile = File(photoPath);
         if (!await photoFile.exists()) continue;
+        final length = await photoFile.length();
+        if (length > maxPhotoBytes || totalPhotoBytes + length > maxTotalPhotoBytes) {
+          throw StateError('O backup excede o limite de fotografias. Cada imagem deve ter até 8 MB e o total até 24 MB.');
+        }
         final extension = photoPath.contains('.') ? photoPath.split('.').last.toLowerCase() : 'jpg';
+        final bytes = await photoFile.readAsBytes();
+        totalPhotoBytes += bytes.length;
         photoAssets[photoPath] = {
           'extension': extension,
-          'bytesBase64': base64Encode(await photoFile.readAsBytes()),
+          'bytesBase64': base64Encode(bytes),
         };
       }
     }
@@ -207,13 +216,18 @@ class PlantStore extends ChangeNotifier {
       }
     }
     final restoredWithPhotos = <Plant>[];
+    final restoredPhotoPaths = <String, String>{};
     final photoStorage = PlantPhotoStorage();
     for (final plant in restoredPlants) {
       Future<String?> restorePhoto(String? path) async {
         if (path == null || path.isEmpty) return path;
+        final existing = restoredPhotoPaths[path];
+        if (existing != null) return existing;
         final asset = photoAssets[path];
         if (asset == null) return path;
-        return photoStorage.persistBytes(asset.bytes, plant.id, extension: asset.extension);
+        final restoredPath = await photoStorage.persistBytes(asset.bytes, plant.id, extension: asset.extension);
+        restoredPhotoPaths[path] = restoredPath;
+        return restoredPath;
       }
       final newCover = await restorePhoto(plant.imagePath);
       final newPhotos = <String>[];
