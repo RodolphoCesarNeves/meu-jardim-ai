@@ -11,12 +11,12 @@ class PlantCareTask {
     this.previousDueAt,
     this.plannedStartAt,
     this.notes = '',
-    this.isCompleted = false,
+    bool isCompleted = false,
     this.isRecurring = true,
     this.category = 'Outro',
     this.customDetails = '',
     this.isPaused = false,
-  }) : assert(intervalDays > 0);
+  }) : _isCompleted = isCompleted, assert(intervalDays > 0);
 
   final String id;
   final String title;
