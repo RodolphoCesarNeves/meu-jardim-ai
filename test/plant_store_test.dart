@@ -17,6 +17,50 @@ void main() {
     overdueDays: 0,
   );
 
+  group('adiamento de cuidados', () {
+    final today = DateTime(2026, 12, 19, 16);
+
+    PlantCareTask taskDue(DateTime due) => PlantCareTask(
+      id: 'postpone-test',
+      title: 'Rega',
+      intervalDays: 7,
+      nextDueAt: due,
+      isRecurring: true,
+    );
+
+    test('adiar cuidado que vence hoje conta a partir de hoje', () {
+      final task = taskDue(DateTime(2026, 12, 19)).postpone(
+        const Duration(days: 1),
+        from: today,
+      );
+      expect(task.nextDueAt, DateTime(2026, 12, 20));
+    });
+
+    test('adiar cuidado atrasado por um dia agenda para amanhã', () {
+      final task = taskDue(DateTime(2026, 12, 19)).postpone(
+        const Duration(days: 1),
+        from: DateTime(2026, 12, 20, 9),
+      );
+      expect(task.nextDueAt, DateTime(2026, 12, 21));
+    });
+
+    test('adiar cuidado atrasado por três dias conta a partir de hoje', () {
+      final task = taskDue(DateTime(2026, 12, 19)).postpone(
+        const Duration(days: 3),
+        from: DateTime(2026, 12, 20),
+      );
+      expect(task.nextDueAt, DateTime(2026, 12, 23));
+    });
+
+    test('adiar cuidado futuro soma o intervalo à data já agendada', () {
+      final task = taskDue(DateTime(2026, 12, 26)).postpone(
+        const Duration(days: 3),
+        from: today,
+      );
+      expect(task.nextDueAt, DateTime(2026, 12, 29));
+    });
+  });
+
   test('loads initial plants and persists a new plant', () async {
     final store = PlantStore();
     await store.load();
