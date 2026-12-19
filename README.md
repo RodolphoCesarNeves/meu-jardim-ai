@@ -1,135 +1,380 @@
 # Meu Jardim AI
 
-Aplicativo Flutter Android para cadastro e acompanhamento de plantas, com análise visual multimodal por IA.
+Aplicativo Android desenvolvido em Flutter para cadastro, organização e acompanhamento de plantas, rotinas de cuidado, fotografias e análises visuais assistidas por inteligência artificial.
 
-Pacote Android: com.rodolpho.meujardimai
+- **Plataforma:** Android (Flutter/Dart)
+- **Application ID:** `com.rodolpho.meujardimai`
+- **Versão declarada:** `0.4.0+4`
+- **Persistência principal:** armazenamento local com `shared_preferences`
+- **Serviço de análise:** Cloudflare Worker
+- **Repositório:** https://github.com/RodolphoCesarNeves/meu-jardim-ai
 
-## Arquitetura de IA multimodelo
+> A análise por IA é uma orientação baseada na fotografia e no contexto informado. Não substitui avaliação de agrônomo, engenheiro-agrônomo, botânico ou outro profissional habilitado.
 
-O Cloudflare Worker centraliza as chamadas e mantém as chaves fora do APK. A ordem de preferência é:
-1. Gemini Developer API (principal).
-2. Groq Vision (Qwen 3.8 27B).
-3. Cloudflare Workers AI (Qwen 3.8 27B, binding AI).
-4. OpenRouter Free Router (seleciona modelo gratuito compatível com imagem).
+## 1. Visão geral do aplicativo
 
-O Worker tenta o próximo provedor quando o anterior falha, atinge limite, fica indisponível ou devolve resposta inválida. O contrato JSON permanece padronizado e inclui provedor, modelo, uso de fallback e metadados seguros das tentativas. Imagens, chaves e observações não são registradas nos logs. Após erros de quota (429), servidor (5xx) ou rede/timeout, um circuit breaker temporário evita insistir no provedor durante o período de recuperação. O cooldown é mantido em memória por instância do Worker (best effort; não é um contador global de cotas).
+A navegação principal é organizada em quatro áreas:
 
-Planos gratuitos têm limites independentes e variáveis. O fallback reduz indisponibilidade, mas não cria capacidade ilimitada nem garante disponibilidade contínua.
+| Área | Responsabilidade |
+|---|---|
+| **Painel** | Visão resumida do jardim, cuidados atrasados e cuidados previstos para hoje, além de acesso rápido às plantas. |
+| **Plantas** | Lista de plantas cadastradas e acesso aos respectivos detalhes. |
+| **Lembretes** | Cronograma de cuidados, estado das tarefas e conclusão/reabertura. |
+| **Configurações** | Perfil local, preferências de lembretes, backup/restauração e informações do aplicativo. |
 
-## Configuração dos provedores
+O botão de ação central abre o fluxo de inclusão de uma planta.
 
-Configure no Cloudflare Worker as credenciais que você possui. Gemini permanece como principal; os demais são opcionais.
+### Fluxo de cadastro e análise
 
-    cd worker
-    npm install
-    npx wrangler login
-    npx wrangler secret put GEMINI_API_KEY
-    npx wrangler secret put GROQ_API_KEY
-    npx wrangler secret put OPENROUTER_API_KEY
-    npm test
-    npx wrangler deploy
+1. O usuário abre **Adicionar planta**.
+2. Pode tirar uma fotografia com a câmera ou escolher uma imagem da galeria.
+3. Pode solicitar **Identificar com Gemini**. A tela de diagnóstico envia a imagem e o contexto opcional ao serviço de análise configurado.
+4. O resultado retorna com nome popular, nome científico, confiança de identificação, pontuação de saúde, sinais observados, possíveis problemas, recomendações e incerteza.
+5. O resultado pode preencher os campos de identificação e ser anexado ao cadastro.
+6. O usuário complementa os dados da planta: localização, ambiente, método de cultivo, tamanho e tipo de vaso e substratos.
+7. Ao salvar, a fotografia é copiada para o diretório privado de documentos do aplicativo, a planta é persistida localmente e o diagnóstico é incluído no histórico.
+8. Quando existem recomendações da IA, elas são convertidas em tarefas iniciais de cuidado pontuais. A frequência e o planejamento devem ser ajustados conforme a necessidade real da planta.
 
-Se não tiver uma chave de algum provedor, não execute o comando correspondente. A binding Cloudflare Workers AI é declarada em wrangler.toml e não exige chave externa, mas a conta precisa ter Workers AI habilitado.
+A análise é opcional: também é possível cadastrar uma planta sem executar a IA.
 
-- Gemini: https://aistudio.google.com/app/apikey
-- Groq: https://console.groq.com/keys
-- OpenRouter: https://openrouter.ai/keys
-- Cloudflare Workers AI: https://developers.cloudflare.com/workers-ai/
+### Fluxo de cuidados
 
-GET /health lista nomes e modelos configurados, nunca credenciais. Após adicionar secrets, faça novo deploy.
+Cada planta pode possuir tarefas com identificador, título, intervalo em dias, próxima data, data planejada de início, observações, estado de conclusão e indicação de recorrência.
 
-## Endpoint
+- Uma tarefa não concluída cuja data já passou é considerada **atrasada**.
+- Uma tarefa cuja data é o dia atual aparece como **prevista para hoje**.
+- Ao concluir uma tarefa recorrente, o aplicativo registra a data de conclusão e calcula a próxima ocorrência a partir dela, usando o intervalo configurado.
+- Ao reabrir/desmarcar uma tarefa, o aplicativo restaura a data anterior quando disponível e limpa os metadados de conclusão.
+- Tarefas pontuais não avançam automaticamente para uma nova ocorrência.
+- O painel consolida as quantidades de tarefas atrasadas e previstas para hoje a partir das tarefas das plantas.
 
-POST /v1/analyze-plant
+O cronograma pode ser acompanhado pela área **Lembretes** e pelo detalhe de cada planta.
 
-Entrada:
-- imageBase64: imagem Base64.
-- mimeType: image/jpeg, image/png ou image/webp.
-- contexto opcional: knownName, scientificName, environment, lastWatering, observations.
+## 2. Arquitetura da aplicação Flutter
 
-A resposta inclui data com identificação, confiança, saúde, sinais observados, hipóteses, recomendações e incerteza; também provider, model, fallbackUsed e providerAttempts.
+O código segue uma separação por funcionalidades (*feature-first*), com camadas de apresentação, domínio e dados dentro dos módulos que precisam delas.
 
-## Qualidade e segurança
+```text
+lib/
+├── main.dart
+├── app/
+│   └── app.dart
+├── core/
+│   └── theme/
+│       └── app_theme.dart
+└── features/
+    ├── dashboard/
+    │   └── presentation/
+    │       ├── home_shell.dart
+    │       ├── add_plant_page.dart
+    │       ├── edit_plant_page.dart
+    │       ├── plant_detail_page.dart
+    │       ├── settings_page.dart
+    │       └── backup_page.dart
+    ├── plants/
+    │   ├── domain/
+    │   │   └── plant.dart
+    │   └── data/
+    │       ├── plant_store.dart
+    │       ├── plant_providers.dart
+    │       ├── plant_photo_storage.dart
+    │       └── demo_plants.dart
+    ├── diagnosis/
+    │   ├── domain/
+    │   │   ├── plant_analysis.dart
+    │   │   └── diagnosis_result.dart
+    │   ├── data/
+    │   │   ├── gemini_plant_analyzer.dart
+    │   │   └── plant_analysis_history.dart
+    │   └── presentation/
+    │       └── diagnosis_page.dart
+    └── reminders/
+        └── presentation/
+            └── reminders_page.dart
+```
 
-Os modelos recebem instruções para separar sinais visíveis de hipóteses, declarar incerteza, não inventar sintomas e não prescrever pesticidas/doses químicas sem evidência. A saída é validada e normalizada no servidor. A avaliação é triagem visual, não substitui profissional habilitado.
+### Responsabilidade das camadas
 
-Cadastre cada chave como Cloudflare Worker Secret; nunca no APK ou no repositório. Configure rate limiting e monitore abuso. CORS não é autenticação. Considere as políticas de privacidade e retenção de cada provedor antes de distribuir amplamente.
+- **Apresentação:** telas, navegação, formulários e interação com o usuário.
+- **Domínio:** entidades e regras do negócio, principalmente `Plant`, `PlantCareTask` e `PlantAnalysis`.
+- **Dados:** persistência, serialização JSON, armazenamento das fotografias e comunicação HTTP com a API de análise.
+- **Core:** tema visual compartilhado.
+- **App:** composição do `MaterialApp`, tema e tela inicial.
 
-## Testes
+### Estado e persistência local
 
-    cd worker
-    npm test
+O estado de plantas é disponibilizado por Riverpod através de `plantStoreProvider`, que expõe um `PlantStore` baseado em `ChangeNotifier`. O store carrega os registros, mantém a lista em memória, notifica a interface após alterações e persiste os dados.
 
-Os testes simulam o contrato, validação de imagem, CORS, prioridade Gemini, fallback Gemini para Groq, Cloudflare e OpenRouter, payloads multimodais, esgotamento de cotas, circuit breaker/cooldown e ausência de vazamento de credenciais. São testes automatizados simulados; não substituem chamadas reais com credenciais configuradas.
+O armazenamento atual utiliza `SharedPreferences`:
 
-Para Android:
+| Chave/prefixo | Conteúdo |
+|---|---|
+| `meu_jardim_ai.plants.v1` | Lista de plantas serializada em JSON, incluindo tarefas e metadados. |
+| `meu_jardim_ai.deleted_plants.v1` | IDs de plantas removidas (*tombstones*), preservados para o fluxo de dados/backup. |
+| `plant_analysis_history.<plantId>` | Histórico de análises de cada planta, limitado às 30 entradas mais recentes. |
+| `meu_jardim_ai.profile.*` | Nome e e-mail do perfil local. |
+| `meu_jardim_ai.notifications.*` | Preferências locais de apresentação dos lembretes. |
 
-    flutter pub get
-    dart format .
-    flutter analyze
-    flutter test
-    flutter build apk --release --dart-define=PLANT_AI_API_URL=https://SUA-URL
+O modelo de planta inclui ambiente (interno/externo), método de cultivo (solo, hidroponia ou semi-hidroponia), tamanho e tipo de vaso, substratos, fotografia principal, galeria, data de criação e tarefas de cuidado.
 
-Cadastro, histórico e fotografias permanecem locais ao dispositivo. Sincronização/backup em nuvem não faz parte desta implementação.
+As fotografias são copiadas para o diretório privado do aplicativo em `plant_photos/`; o registro guarda os caminhos locais dos arquivos.
 
+**Limites atuais da persistência:** os dados ficam no dispositivo. Não há banco remoto, conta de usuário, sincronização automática entre aparelhos ou sincronização automática com Google Drive nesta versão. A remoção do aplicativo ou a limpeza de seus dados pode apagar os registros e fotografias locais; mantenha cópias de backup.
 
-## Cotas, custos e uso gratuito (consultado em 18/12/2026)
+## 3. Arquitetura do serviço de IA
 
-A cadeia de fallback não torna todos os provedores gratuitos. O comportamento depende das credenciais configuradas:
+A aplicação Android não deve conter chaves de provedores. O fluxo de análise é:
 
-| Provedor | Modelo multimodal configurado | Condição de uso |
+```mermaid
+flowchart TD
+    A[Usuário escolhe ou captura foto] --> B[Tela de diagnóstico Flutter]
+    B --> C[GeminiPlantAnalyzer]
+    C --> D[POST /v1/analyze-plant]
+    D --> E[Cloudflare Worker]
+    E --> F{Provedores configurados}
+    F --> G[Gemini API]
+    G -->|falha / limite / indisponível| H[Groq Vision]
+    H -->|falha / limite / indisponível| I[Cloudflare Workers AI]
+    I -->|falha / limite / indisponível| J[OpenRouter Free Router]
+    G -->|sucesso| K[Normalização e validação JSON]
+    H -->|sucesso| K
+    I -->|sucesso| K
+    J -->|sucesso| K
+    K --> L[Resposta padronizada]
+    L --> M[Flutter apresenta resultado]
+    M --> N[Cadastro e histórico local, se usuário salvar]
+```
+
+A ordem de tentativa é dinâmica: somente provedores com credenciais ou binding configurados entram na cadeia.
+
+| Ordem | Provedor | Modelo padrão configurado |
 |---|---|---|
-| Gemini | `gemini-3.8-flash` | Cota gratuita da Gemini API conforme projeto, modelo e região; limites podem mudar. |
-| Groq | `qwen/qwen3.8-27b` | API com cobrança por tokens para este modelo: consulte preço vigente antes de cadastrar `GROQ_API_KEY`. Não trate como provedor gratuito. |
-| Cloudflare Workers AI | `@cf/qwen/qwen3.8-27b` | Alocação gratuita publicada de 10.000 Neurons/dia no Workers Free; no plano pago, consumo acima da franquia é cobrado. No plano Free, exceder a alocação pode bloquear novas execuções até o reset. |
-| OpenRouter | `openrouter/free` | Roteador gratuito com modelos compatíveis com imagens quando disponíveis. O limite gratuito publicado é 50 requisições/dia e 20/minuto; disponibilidade e modelos variam. |
+| 1 | Gemini Developer API | `gemini-3.8-flash` |
+| 2 | Groq Vision | `qwen/qwen3.8-27b` |
+| 3 | Cloudflare Workers AI | `@cf/qwen/qwen3.8-27b` |
+| 4 | OpenRouter | `openrouter/free` |
 
-**Controle de custos:** o Worker só tenta Groq e OpenRouter quando suas respectivas chaves são cadastradas. Ao cadastrar uma chave Groq, você habilita uma API cujo modelo atual tem preço por token. Cloudflare Workers AI é habilitado pela binding `AI`; acompanhe o consumo no painel e confira o plano da conta. Não há garantia de capacidade ilimitada nem de ausência de custos se a conta/provedor estiver em plano pago.
+Os nomes dos modelos podem ser substituídos pelas variáveis de ambiente correspondentes no Worker. A disponibilidade, compatibilidade com imagens, limites e custos dependem de cada fornecedor e da conta utilizada. O fallback não representa capacidade ilimitada nem garante que todos os provedores estejam disponíveis.
 
-Links oficiais para conferir limites e preços antes de ativar:
-- Gemini API: https://ai.google.dev/gemini-api/docs/rate-limits
-- Groq Qwen 3.8 27B (visão, preço e limites): https://console.groq.com/docs/model/qwen/qwen3.8-27b
-- Cloudflare Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
-- OpenRouter Free Router: https://openrouter.ai/docs/guides/routing/routers/free-router
-- OpenRouter limits: https://openrouter.ai/docs/api-reference/limits
+### Contrato HTTP
 
-## Deploy e validação de produção
+**Verificação de serviço**
 
-Após integrar código novo na branch `main`, o GitHub Actions testa o Worker e o Flutter e gera o APK assinado como artefato. Isso não publica automaticamente a nova versão do Worker no Cloudflare.
+`GET /health`
 
-Para ativar os provedores no ambiente de produção:
-1. Atualize o repositório local com `git checkout main` e `git pull origin main`.
-2. No diretório `worker`, execute `npm install` e `npm test`.
-3. Cadastre somente as chaves que pretende utilizar com `npx wrangler secret put GROQ_API_KEY` e/ou `npx wrangler secret put OPENROUTER_API_KEY`. Nunca cole chaves no chat, no README ou no código.
-4. Faça deploy com `npx wrangler deploy`.
-5. Consulte `GET /health`: a resposta lista os provedores efetivamente configurados, sem revelar credenciais.
-6. Execute análises reais de fotografias e confira os logs sanitizados com `npx wrangler tail`.
+Retorna o estado do serviço e a relação de provedores efetivamente configurados, com nome, modelo e cooldown restante. Não retorna credenciais.
 
-Os testes do CI usam respostas simuladas para verificar a ordem e a lógica de fallback. Eles não consomem cotas reais nem provam que uma chave, uma conta ou o serviço externo está liberado. É necessário realizar uma validação de produção com credenciais próprias.
+**Análise de planta**
 
-## Histórico desta entrega — PR #12
+`POST /v1/analyze-plant`
 
-- Adicionado fallback multimodal Gemini → Groq Vision → Cloudflare Workers AI → OpenRouter Free.
-- Mantido um contrato JSON comum para identificação, confiança, saúde, sinais observados, hipóteses, recomendações e incertezas.
-- Incluída validação/normalização das respostas e metadados técnicos sem chaves, imagens ou observações pessoais nos logs.
-- Adicionados testes simulados de prioridade, fallback, cota esgotada, imagem inválida e não exposição de segredos.
-- PR: https://github.com/RodolphoCesarNeves/meu-jardim-ai/pull/12
-- Merge commit: `58f97af33239b7c1ad2cf4cd62f5b918ed5769cd`
-- CI e APK assinado: https://github.com/RodolphoCesarNeves/meu-jardim-ai/actions/runs/50334469516
+Corpo JSON:
 
+```json
+{
+  "imageBase64": "<imagem em Base64>",
+  "mimeType": "image/jpeg",
+  "knownName": "Nome informado, se houver",
+  "scientificName": "Nome científico, se houver",
+  "environment": "Ambiente, se informado",
+  "lastWatering": "Última rega, se informada",
+  "observations": "Observações opcionais"
+}
+```
 
-## Circuit breaker e diagnóstico de disponibilidade
+Tipos de imagem aceitos: JPEG, PNG e WebP. O tamanho máximo da imagem é 6 MB.
 
-O Worker aplica cooldown temporário por provedor/modelo dentro de cada instância:
-- HTTP 429 / quota: 60 segundos.
-- HTTP 5xx: 30 segundos.
-- Timeout ou falha de rede: 15 segundos.
-- Resposta bem-sucedida: limpa o cooldown daquele provedor.
+A resposta de sucesso contém:
 
-A rota `GET /health` inclui `cooldownSeconds` para cada provedor configurado. Esse mecanismo reduz chamadas repetidas a provedores que acabaram de falhar, mas a memória é local à instância e pode ser reiniciada ou variar entre regiões; portanto não substitui rate limiting, métricas globais nem os limites oficiais dos fornecedores.
+- `data`: objeto normalizado com `commonName`, `scientificName`, `identificationConfidence`, `healthScore`, `observedSigns`, `possibleIssues`, `careRecommendations` e `uncertainty`.
+- `provider` e `model`: provedor/modelo que respondeu.
+- `fallbackUsed`: indica se houve tentativa anterior malsucedida.
+- `providerAttempts`: metadados resumidos das tentativas anteriores.
 
-O OpenRouter Free Router declara filtrar modelos que atendem aos recursos necessários, incluindo compreensão de imagens. Consulte:
-- https://openrouter.ai/openrouter/free
-- https://openrouter.ai/docs/guides/routing/routers/free-router
-- https://console.groq.com/docs/vision
-- https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/
+### Resiliência, validação e segurança
+
+- Tempo limite por provedor: 11 segundos.
+- Limite total da cadeia de análise: 44 segundos.
+- O cliente Flutter aguarda até 55 segundos pela resposta.
+- Respostas dos modelos são interpretadas, validadas e normalizadas para o mesmo contrato JSON.
+- Notas de cooldown/circuit breaker por instância: 60 segundos após erro de quota/HTTP 429, 30 segundos após HTTP 5xx e 15 segundos após falha de rede/timeout.
+- Durante o cooldown, o Worker evita chamar novamente aquele provedor e tenta o próximo provedor configurado.
+- O cooldown é mantido em memória pela instância do Worker (*best effort*); não é um contador global nem substitui rate limiting.
+- O Worker registra metadados técnicos resumidos de sucesso/falha. Não deve registrar imagens, chaves ou observações pessoais.
+- A saída orienta os modelos a separar sinais visíveis de hipóteses, declarar incerteza e evitar recomendações químicas sem evidência.
+
+A IA pode errar na identificação ou interpretação visual. Uma fotografia inadequada pode não mostrar partes suficientes da planta para uma conclusão confiável.
+
+## 4. Backup e restauração
+
+A área **Configurações → Backup e restauração** oferece exportação e importação manual de um arquivo JSON.
+
+O backup usa o formato `meu-jardim-ai-backup`, versão de esquema `1`, e inclui:
+
+- Plantas e respectivos dados serializados.
+- Tarefas, datas e estados de conclusão.
+- IDs de plantas excluídas (*tombstones*).
+- Histórico de análises de IA.
+- Preferências locais de perfil e notificações.
+
+**Exportação:** o aplicativo cria `meu-jardim-ai-backup.json` no diretório temporário e abre o compartilhamento do Android para que o usuário escolha onde guardar o arquivo (por exemplo, Drive, e-mail ou armazenamento).
+
+**Restauração:** o usuário seleciona um arquivo JSON, confirma a operação e o aplicativo valida o formato e a versão antes de substituir os dados locais incluídos no backup.
+
+**Atenção às fotografias:** o arquivo guarda os caminhos locais das fotos, não incorpora os bytes das imagens. Ao restaurar em outro aparelho, os caminhos originais podem não existir; será necessário adicionar novamente as fotografias. Faça uma exportação antes de restaurar, se precisar preservar o estado atual.
+
+Não há sincronização automática com Google Drive ou sincronização contínua entre dispositivos.
+
+## 5. Perfil e notificações
+
+- **Perfil:** nome e e-mail opcionais, armazenados localmente.
+- **Lembretes de cuidados:** preferência local que controla a apresentação da área de lembretes.
+- **Destacar cuidados atrasados:** preferência local de apresentação de tarefas vencidas.
+- **Notificações push:** ainda não implementadas. As preferências atuais não agendam notificações do sistema Android nem enviam mensagens em segundo plano.
+
+## 6. Estrutura do backend
+
+```text
+worker/
+├── src/
+│   └── index.js
+├── test/
+│   └── index.test.js
+├── package.json
+└── wrangler.toml
+```
+
+- `worker/src/index.js`: rotas HTTP, validação de entrada, seleção de provedores, chamadas multimodais, normalização, fallback e cooldown.
+- `worker/test/index.test.js`: testes automatizados do contrato e dos cenários simulados de integração.
+- `worker/wrangler.toml`: configuração do Worker e binding `AI` para Workers AI.
+- `worker/package.json`: dependências e comando de testes Node.js.
+
+### Configuração e deploy do Worker
+
+Requisitos: Node.js, npm e Wrangler 4, além de uma conta Cloudflare com Workers habilitado.
+
+```bash
+cd worker
+npm install
+npx wrangler login
+
+# Cadastre somente as chaves dos provedores que pretende habilitar:
+npx wrangler secret put GEMINI_API_KEY
+npx wrangler secret put GROQ_API_KEY
+npx wrangler secret put OPENROUTER_API_KEY
+
+npm test
+npx wrangler deploy
+```
+
+A binding Cloudflare Workers AI é declarada em `wrangler.toml`; a conta precisa ter o recurso habilitado. Não execute o comando de secret de um provedor que não pretende utilizar.
+
+Depois do deploy, valide `GET /health`. Cadastre as credenciais somente como **Worker Secrets**. Nunca coloque chaves no código Flutter, no APK, no README, em arquivos versionados ou em mensagens.
+
+### Configuração do endpoint no Android
+
+A URL base do Worker é injetada em tempo de compilação pela constante `PLANT_AI_API_URL`:
+
+```bash
+flutter build apk --release --dart-define=PLANT_AI_API_URL=https://SUA-URL.workers.dev
+```
+
+O CI usa o secret `PLANT_AI_API_URL` do GitHub Actions para essa configuração. Se estiver ausente ou vazio, o aplicativo informa que o serviço de análise não foi configurado.
+
+## 7. Testes e integração contínua
+
+### Testes locais
+
+Flutter:
+
+```bash
+flutter pub get
+dart format .
+dart format --output=none --set-exit-if-changed .
+flutter analyze --no-fatal-infos
+flutter test --reporter expanded
+```
+
+Worker:
+
+```bash
+cd worker
+npm test
+```
+
+### O que é coberto
+
+- Contrato e serialização dos modelos de domínio.
+- Persistência, atualização, remoção, backup e restauração de plantas.
+- Validação e interpretação das respostas da API no cliente.
+- Testes de widgets para painel, navegação, configurações e backup.
+- Worker: normalização do JSON, extração de respostas, CORS, validação de imagem e rotas.
+- Worker: prioridade dos provedores, fallback simulado, esgotamento de cotas, cooldown e ausência de exposição de credenciais.
+
+Os testes do Worker simulam respostas HTTP/modelos. Eles não comprovam disponibilidade real dos fornecedores nem consomem cotas de produção.
+
+### GitHub Actions — Android CI
+
+Workflow: `.github/workflows/android-ci.yml`
+
+Dispara em pushes para `main`, `develop`, branches `feature/**`, `feat/**`, `fix/**`, em pull requests para `main` e manualmente.
+
+Etapas principais:
+
+1. Checkout do repositório e configuração do Node.js.
+2. Execução dos testes do Cloudflare Worker.
+3. Configuração do Flutter stable.
+4. Geração do scaffold Android durante o CI (`flutter create --platforms=android .`).
+5. Configuração do Android compile SDK 36, permissão de internet e ícone do aplicativo.
+6. Instalação das dependências Flutter e ajuste de compatibilidade do `file_picker` no cache do Pub para compile SDK 36.
+7. Formatação, verificação de formatação, análise estática e testes Flutter.
+8. Configuração de assinatura Release por secrets do GitHub.
+9. Geração do APK Release.
+10. Publicação do artefato `meu-jardim-ai-release-apk`.
+
+Secrets esperados pelo workflow:
+
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+- `ANDROID_KEYSTORE_FILE`
+- `PLANT_AI_API_URL`
+
+O workflow gera e disponibiliza o APK como artefato do Actions; isso não publica automaticamente o aplicativo na Play Store nem executa deploy automático do Worker. A plataforma Android é gerada no pipeline e não está versionada como diretório `android/` neste repositório.
+
+## 8. Dependências principais
+
+| Dependência | Uso |
+|---|---|
+| `flutter_riverpod` | Injeção/compartilhamento de estado da aplicação. |
+| `http` | Comunicação com a API de análise. |
+| `image_picker` | Captura e seleção de fotografias. |
+| `path_provider` | Diretórios privados e temporários do aplicativo. |
+| `shared_preferences` | Persistência local de dados e preferências. |
+| `file_picker` | Seleção do arquivo JSON de restauração. |
+| `share_plus` | Compartilhamento/exportação do backup. |
+| `flutter_test` | Testes de unidade e widgets. |
+
+## 9. Limitações conhecidas e próximos passos técnicos
+
+Limitações confirmadas nesta versão:
+
+- Dados e histórico são locais; não há autenticação ou sincronização multi-dispositivo.
+- Backup é manual e não inclui os bytes das fotografias.
+- Preferências de notificações controlam a interface, mas não existem notificações push/agendadas do Android.
+- O resultado de IA depende da qualidade da imagem, do contexto, da disponibilidade dos provedores e dos limites/custos das contas configuradas.
+- O CI gera APK assinado como artefato; publicação na loja e deploy do Worker são processos separados.
+
+Evoluções possíveis, ainda não consideradas implementadas: banco local estruturado com migrações, sincronização autenticada em nuvem, backup com inclusão das imagens, notificações locais agendadas e telemetria operacional com privacidade.
+
+## 10. Links do projeto
+
+- Repositório: https://github.com/RodolphoCesarNeves/meu-jardim-ai
+- Actions: https://github.com/RodolphoCesarNeves/meu-jardim-ai/actions
+- Cloudflare Workers: https://developers.cloudflare.com/workers/
+- Flutter: https://docs.flutter.dev/
+- Gemini API: https://ai.google.dev/gemini-api/docs
+- Groq API: https://console.groq.com/docs
+- Cloudflare Workers AI: https://developers.cloudflare.com/workers-ai/
+- OpenRouter: https://openrouter.ai/docs
