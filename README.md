@@ -420,4 +420,4 @@ O compartilhamento com Google Drive continua manual, pelo seletor de compartilha
 - O backup esquema 3 inclui plantas ativas e plantas na lixeira; fotografias disponíveis de ambas são incorporadas ao arquivo portátil.
 - Backups dos esquemas 1 e 2 continuam aceitos. Para eles, a lixeira inicia vazia porque os formatos anteriores não armazenavam os registros excluídos.
 
-A lixeira nesta etapa está disponível na camada de dados; a tela dedicada de gerenciamento e recuperação será integrada em uma etapa de interface subsequente.
+A área **Plantas → Arquivo e lixeira** apresenta as plantas arquivadas e removidas. Na aba Lixeira, é possível consultar os dados preservados, abrir o detalhe, restaurar uma planta ou solicitar sua exclusão permanente com confirmação. A exclusão permanente não pode ser desfeita.
