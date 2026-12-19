@@ -189,7 +189,7 @@ class PlantDetailPage extends ConsumerWidget {
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             const Expanded(child: Text('Fotos e evolução', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-            TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DiagnosisPage(plant: current))), icon: const Icon(Icons.add_a_photo), label: const Text('Nova foto / análise')),
+            TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DiagnosisPage(plant: current))), icon: const Icon(Icons.add_a_photo), label: const Text('Verificação rápida de saúde')),
           ]),
           if (photos.isEmpty) const Text('Nenhuma foto cadastrada.')
           else SizedBox(height: 90, child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: photos.length, separatorBuilder: (_, __) => const SizedBox(width: 8), itemBuilder: (_, i) {
@@ -294,12 +294,43 @@ class _PlantDiaryCard extends StatelessWidget {
   }
 }
 
-class _PlantDiaryPage extends StatelessWidget {
+class _PlantDiaryPage extends ConsumerWidget {
   const _PlantDiaryPage({required this.plant});
   final Plant plant;
 
+  Future<void> _editEntry(BuildContext context, WidgetRef ref, Plant current, PlantDiaryEntry entry) async {
+    final note = TextEditingController(text: entry.note);
+    var date = entry.occurredAt;
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setState) => AlertDialog(
+      title: const Text('Editar registro'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(leading: const Icon(Icons.calendar_month), title: const Text('Data do cuidado'), subtitle: Text(_date(date)), onTap: () async {
+          final picked = await showDatePicker(context: ctx, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime.now().add(const Duration(days: 3650)));
+          if (picked != null) setState(() => date = picked);
+        }),
+        TextField(controller: note, maxLines: 3, decoration: const InputDecoration(labelText: 'Nota')),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar'))],
+    )));
+    if (accepted == true) {
+      final updated = current.diaryEntries.map((item) => item.id == entry.id ? item.copyWith(occurredAt: date, note: note.text.trim()) : item).toList();
+      await ref.read(plantStoreProvider).update(current.copyWith(diaryEntries: updated));
+    }
+    note.dispose();
+  }
+
+  Future<void> _deleteEntry(BuildContext context, WidgetRef ref, Plant current, PlantDiaryEntry entry) async {
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Excluir registro?'), content: Text('Remover "${entry.title}" do diário?'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Excluir'))],
+    ));
+    if (accepted == true) await ref.read(plantStoreProvider).update(current.copyWith(diaryEntries: current.diaryEntries.where((item) => item.id != entry.id).toList()));
+  }
+
+  String _date(DateTime value) => '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final entries = [...plant.diaryEntries]..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
     return Scaffold(appBar: AppBar(title: const Text('Diário da planta')), body: ListView(
       padding: const EdgeInsets.all(16),
