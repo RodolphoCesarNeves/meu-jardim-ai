@@ -207,26 +207,67 @@ class PlantDetailPage extends ConsumerWidget {
           if (tasks.isEmpty) const Text('Cadastre cuidados com frequência para criar lembretes recorrentes.')
           else ...tasks.map((task) {
             final overdue = task.isOverdue;
-            final status = task.isPaused ? 'Pausado' : task.isCompleted ? 'Concluído • próxima: ${_date(task.nextDueAt)}' : overdue ? 'Atrasado há ${task.overdueDays} dias' : task.isDueToday ? 'Vence hoje' : 'Próxima aplicação: ${_date(task.nextDueAt)}';
+            final completed = task.isCompleted;
+            final status = task.isPaused
+                ? 'Pausado'
+                : completed
+                    ? (task.isRecurring
+                        ? 'Concluído • próxima: ${_date(task.nextDueAt)}'
+                        : 'Concluído')
+                    : overdue
+                        ? 'Atrasado há ${task.overdueDays} ${task.overdueDays == 1 ? 'dia' : 'dias'}'
+                        : task.isDueToday
+                            ? 'Vence hoje'
+                            : 'Próxima aplicação: ${_date(task.nextDueAt)}';
+            final accent = task.isPaused
+                ? AppColors.muted
+                : completed
+                    ? AppColors.emerald
+                    : overdue
+                        ? AppColors.danger
+                        : AppColors.muted;
             return Container(
-              margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: task.isPaused ? AppColors.muted.withValues(alpha: .12) : task.isCompleted ? AppColors.emerald.withValues(alpha: .14) : overdue ? const Color(0xFF4A2424) : AppColors.moss, borderRadius: BorderRadius.circular(12)),
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: task.isPaused
+                    ? AppColors.muted.withValues(alpha: .10)
+                    : completed
+                        ? AppColors.emerald.withValues(alpha: .16)
+                        : overdue
+                            ? const Color(0xFF4A2424)
+                            : AppColors.moss,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: task.isPaused
+                      ? AppColors.muted.withValues(alpha: .30)
+                      : completed
+                          ? AppColors.emerald.withValues(alpha: .22)
+                          : overdue
+                              ? AppColors.danger.withValues(alpha: .24)
+                              : Colors.white.withValues(alpha: .04),
+                ),
+              ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(child: Text(task.title, style: TextStyle(fontWeight: FontWeight.w600, decoration: task.isCompleted ? TextDecoration.lineThrough : null))),
-                  Checkbox(
-                    value: task.isCompleted,
-                    activeColor: AppColors.emerald,
-                    checkColor: Colors.white,
-                    onChanged: task.isPaused ? null : (checked) async {
-                      final now = DateTime.now();
-                      final updatedTasks = current.careTasks.map((item) => item.id != task.id ? item : checked == true ? item.complete(now) : item.reopen()).toList();
-                      final diary = checked == true ? [
-                        PlantDiaryEntry(id: now.microsecondsSinceEpoch.toString(), title: task.title, category: task.category, occurredAt: now, note: task.customDetails.isEmpty ? task.notes : task.customDetails),
-                        ...current.diaryEntries,
-                      ] : current.diaryEntries;
-                      await ref.read(plantStoreProvider).update(current.copyWith(careTasks: updatedTasks, diaryEntries: diary));
-                    },
+                Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: .14),
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Icon(_careIcon(task.category, task.title), color: accent, size: 21),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Text(
+                      task.title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        decoration: completed ? TextDecoration.lineThrough : null,
+                      ),
+                    ),
                   ),
                   PopupMenuButton<String>(
                     tooltip: 'Ações do cuidado',
@@ -258,13 +299,79 @@ class PlantDetailPage extends ConsumerWidget {
                     ],
                   ),
                 ]),
-                Text('${task.isRecurring ? 'A cada ${task.intervalDays} dias' : 'Cuidado pontual'} • $status', style: TextStyle(color: overdue ? AppColors.danger : task.isCompleted ? AppColors.emerald : AppColors.muted)),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  _CareStatusPill(
+                    label: status,
+                    icon: task.isPaused
+                        ? Icons.pause_circle_filled
+                        : completed
+                            ? Icons.check_circle
+                            : overdue
+                                ? Icons.warning_amber_rounded
+                                : task.isDueToday
+                                    ? Icons.today
+                                    : Icons.event,
+                    color: accent,
+                    filled: completed || overdue || task.isPaused,
+                  ),
+                  _CareStatusPill(
+                    label: task.isRecurring ? 'A cada ${task.intervalDays} dias' : 'Cuidado pontual',
+                    icon: task.isRecurring ? Icons.repeat : Icons.push_pin_outlined,
+                    color: AppColors.muted,
+                    filled: false,
+                  ),
+                ]),
+                if (task.lastCompletedAt != null) ...[
+                  const SizedBox(height: 7),
+                  Text('Última aplicação: ${_date(task.lastCompletedAt!)}', style: const TextStyle(fontSize: 12)),
+                ],
                 if (task.customDetails.isNotEmpty) Text(task.customDetails, style: const TextStyle(fontSize: 12)),
-                if (task.lastCompletedAt != null) Text('Última aplicação: ${_date(task.lastCompletedAt!)}', style: const TextStyle(fontSize: 12)),
                 if (task.notes.isNotEmpty) Text(task.notes, style: const TextStyle(fontSize: 12)),
+                const SizedBox(height: 10),
+                if (task.isPaused)
+                  _CareStatusPill(label: 'Pausado', icon: Icons.pause, color: AppColors.danger, filled: false)
+                else if (completed)
+                  FilledButton.icon(
+                    onPressed: null,
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text('Feito'),
+                    style: FilledButton.styleFrom(
+                      disabledBackgroundColor: AppColors.emerald.withValues(alpha: .82),
+                      disabledForegroundColor: Colors.black87,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 10),
+                    ),
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final now = DateTime.now();
+                      final updatedTasks = current.careTasks.map((item) => item.id != task.id ? item : item.complete(now)).toList();
+                      final diary = [
+                        PlantDiaryEntry(
+                          id: now.microsecondsSinceEpoch.toString(),
+                          title: task.title,
+                          category: task.category,
+                          occurredAt: now,
+                          note: task.customDetails.isEmpty ? task.notes : task.customDetails,
+                        ),
+                        ...current.diaryEntries,
+                      ];
+                      await ref.read(plantStoreProvider).update(current.copyWith(careTasks: updatedTasks, diaryEntries: diary));
+                    },
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text('Marcar como feito'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.emerald,
+                      side: BorderSide(color: AppColors.emerald.withValues(alpha: .55)),
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 10),
+                    ),
+                  ),
               ]),
             );
-          }),
+          })
         ]))),
         FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DiagnosisPage(plant: current))), icon: const Icon(Icons.auto_awesome), label: const Text('Analisar planta com Gemini')),
       ])),
@@ -272,6 +379,49 @@ class PlantDetailPage extends ConsumerWidget {
   }
 }
 
+
+
+class _CareStatusPill extends StatelessWidget {
+  const _CareStatusPill({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.filled,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: filled ? color.withValues(alpha: .14) : Colors.transparent,
+        border: Border.all(color: color.withValues(alpha: .48)),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 15, color: color),
+        const SizedBox(width: 5),
+        Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+      ]),
+    );
+  }
+}
+
+IconData _careIcon(String category, String title) {
+  final value = '$category $title'.toLowerCase();
+  if (value.contains('rega') || value.contains('água') || value.contains('irrig')) return Icons.water_drop_outlined;
+  if (value.contains('adub') || value.contains('fertiliz')) return Icons.science_outlined;
+  if (value.contains('pod') || value.contains('corte')) return Icons.content_cut;
+  if (value.contains('prag') || value.contains('fung') || value.contains('inset')) return Icons.pest_control_outlined;
+  if (value.contains('sol') || value.contains('luz')) return Icons.wb_sunny_outlined;
+  if (value.contains('transplant') || value.contains('vaso')) return Icons.yard_outlined;
+  return Icons.eco_outlined;
+}
 
 class _PlantDiaryCard extends StatelessWidget {
   const _PlantDiaryCard({required this.plant});
