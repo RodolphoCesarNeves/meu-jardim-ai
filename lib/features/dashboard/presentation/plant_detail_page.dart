@@ -232,6 +232,10 @@ class PlantDetailPage extends ConsumerWidget {
                     tooltip: 'Ações do cuidado',
                     onSelected: (action) {
                       if (action == 'edit') _editCare(context, ref, current, existing: task);
+                      if (action == 'undo') {
+                        final updated = current.careTasks.map((item) => item.id == task.id ? item.reopen() : item).toList();
+                        ref.read(plantStoreProvider).update(current.copyWith(careTasks: updated));
+                      }
                       if (action == 'delete') _deleteCare(context, ref, current, task);
                       if (action == 'pause' || action == 'resume') {
                         final updated = current.careTasks.map((item) => item.id != task.id ? item : action == 'pause' ? item.pause() : item.resume()).toList();
@@ -245,6 +249,7 @@ class PlantDetailPage extends ConsumerWidget {
                     },
                     itemBuilder: (_) => [
                       const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit), title: Text('Editar'))),
+                      if (task.lastCompletedAt != null && task.previousDueAt != null) const PopupMenuItem(value: 'undo', child: ListTile(leading: Icon(Icons.undo), title: Text('Desfazer conclusão'))),
                       PopupMenuItem(value: task.isPaused ? 'resume' : 'pause', child: ListTile(leading: Icon(task.isPaused ? Icons.play_arrow : Icons.pause), title: Text(task.isPaused ? 'Retomar' : 'Pausar'))),
                       const PopupMenuItem(value: 'snooze1', child: ListTile(leading: Icon(Icons.snooze), title: Text('Adiar 1 dia'))),
                       const PopupMenuItem(value: 'snooze3', child: ListTile(leading: Icon(Icons.calendar_today), title: Text('Adiar 3 dias'))),
