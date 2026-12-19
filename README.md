@@ -225,7 +225,7 @@ O backup usa o formato `meu-jardim-ai-backup`, versão de esquema `3`, e inclui:
 
 **Fotografias no backup versão 2 e 3:** imagens existentes são incorporadas ao JSON e restauradas em novos caminhos privados no aparelho de destino. Para limitar uso de memória e tamanho do arquivo, cada imagem pode ter até 8 MB e o total de fotografias até 24 MB. Caminhos antigos sem arquivo correspondente são preservados como referência, mas não podem ser recuperados sem a imagem original. Backups versão 1 continuam aceitos; como não incorporavam imagens, seus caminhos continuam dependentes do dispositivo de origem. A versão 3 também preserva as plantas que estavam na lixeira, permitindo recuperá-las após a restauração. Faça uma exportação antes de restaurar, se precisar preservar o estado atual.
 
-Não há sincronização automática com Google Drive ou sincronização contínua entre dispositivos.
+A tela de backup permite vincular um documento JSON importado por meio do seletor de documentos Android e usar **Sincronizar dados** para atualizar esse mesmo documento com os dados locais mais recentes, sem incluir fotografias. O acesso depende da permissão persistente concedida pelo provedor de armazenamento; se o documento for movido, removido ou perder a permissão, será necessário importá-lo novamente. Essa ação atualiza o arquivo selecionado, mas não faz sincronização bidirecional nem mescla alterações feitas em outro dispositivo.
 
 ## 5. Perfil e notificações
 
@@ -421,3 +421,15 @@ O compartilhamento com Google Drive continua manual, pelo seletor de compartilha
 - Backups dos esquemas 1 e 2 continuam aceitos. Para eles, a lixeira inicia vazia porque os formatos anteriores não armazenavam os registros excluídos.
 
 A área **Plantas → Arquivo e lixeira** apresenta as plantas arquivadas e removidas. Na aba Lixeira, é possível consultar os dados preservados, abrir o detalhe, restaurar uma planta ou solicitar sua exclusão permanente com confirmação. A exclusão permanente não pode ser desfeita.
+
+
+## Atualização: sincronização de dados e agenda de cuidados (0.7.0+7)
+
+- A importação de backup Android registra a referência persistente do documento selecionado.
+- **Sincronizar dados** atualiza o documento importado com os dados atuais do aplicativo, sem copiar imagens ou caminhos locais de fotografias.
+- A exportação compartilhada continua disponível e mantém a opção de incluir fotografias existentes.
+- A conclusão de um cuidado recorrente registra a data real da aplicação e calcula a próxima ocorrência a partir desse dia.
+- O cuidado recorrente permanece marcado como concluído no dia da aplicação e volta a ficar pendente no próximo dia, mantendo a próxima data agendada.
+- O cálculo de atraso usa dias do calendário, evitando mostrar zero para uma tarefa vencida desde o dia anterior.
+
+A sincronização é unidirecional do estado local para o arquivo vinculado. Ela não combina automaticamente alterações feitas externamente no mesmo JSON nem sincroniza aparelhos entre si.
