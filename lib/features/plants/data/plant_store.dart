@@ -103,7 +103,7 @@ class PlantStore extends ChangeNotifier {
       photos: original.photos,
       careTasks: original.careTasks.map((task) => task.copyWith()).toList(),
       diaryEntries: original.diaryEntries.map((entry) => PlantDiaryEntry(
-        id: '\u0024{now.microsecondsSinceEpoch}_\u0024{entry.id}',
+        id: now.microsecondsSinceEpoch.toString() + '_' + entry.id,
         title: entry.title,
         category: entry.category,
         occurredAt: entry.occurredAt,
