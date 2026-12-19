@@ -42,7 +42,7 @@ class PlantCareTask {
       lastCompletedAt: completed,
       previousDueAt: nextDueAt,
       nextDueAt: isRecurring ? completed.add(Duration(days: intervalDays)) : nextDueAt,
-      isCompleted: true,
+      isCompleted: !isRecurring,
       isPaused: false,
     );
   }
