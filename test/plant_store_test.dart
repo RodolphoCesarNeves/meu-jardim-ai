@@ -131,6 +131,23 @@ void main() {
     expect(completed.isOverdue, isFalse);
   });
 
+  test('one-time care completion is permanent and keeps its original planned date', () {
+    final planned = DateTime(2026, 12, 20);
+    final completedAt = DateTime(2026, 12, 19, 11);
+    final task = PlantCareTask(
+      id: 'one-time-complete',
+      title: 'Limpeza pontual',
+      intervalDays: 7,
+      nextDueAt: planned,
+      isRecurring: false,
+    ).complete(completedAt);
+
+    expect(task.isCompleted, isTrue);
+    expect(task.nextDueAt, planned);
+    expect(task.lastCompletedAt, completedAt);
+    expect(task.isOverdue, isFalse);
+  });
+
   test('legacy plant JSON remains readable without photo and care fields', () {
     final restored = Plant.fromJson({
       'id': 'legacy', 'name': 'Samambaia', 'health': 70,
