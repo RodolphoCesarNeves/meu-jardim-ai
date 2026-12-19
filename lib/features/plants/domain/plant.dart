@@ -65,7 +65,22 @@ class PlantCareTask {
 
   PlantCareTask pause() => copyWith(isPaused: true);
   PlantCareTask resume() => copyWith(isPaused: false);
-  PlantCareTask postpone(Duration duration) => copyWith(nextDueAt: nextDueAt.add(duration), isPaused: false, isCompleted: false);
+  /// Adia o cuidado pelo número de dias informado.
+  /// Se já venceu ou vence hoje, conta a partir de hoje (não da data vencida).
+  /// Se ainda está no futuro, preserva o comportamento de somar ao vencimento atual.
+  PlantCareTask postpone(Duration duration, {DateTime? from}) {
+    final today = _calendarDay(from ?? DateTime.now());
+    final currentDue = _calendarDay(nextDueAt);
+    final base = currentDue.isAfter(today) ? currentDue : today;
+    final postponedDate = base.add(Duration(days: duration.inDays));
+    return copyWith(
+      nextDueAt: postponedDate,
+      isPaused: false,
+      isCompleted: false,
+      clearLastCompletedAt: true,
+      clearPreviousDueAt: true,
+    );
+  }
 
   PlantCareTask copyWith({
     String? title, int? intervalDays, DateTime? nextDueAt,
