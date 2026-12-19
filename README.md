@@ -4,7 +4,7 @@ Aplicativo Android desenvolvido em Flutter para cadastro, organização e acompa
 
 - **Plataforma:** Android (Flutter/Dart)
 - **Application ID:** `com.rodolpho.meujardimai`
-- **Versão declarada:** `0.4.0+4`
+- **Versão declarada:** `0.5.0+5`
 - **Persistência principal:** armazenamento local com `shared_preferences`
 - **Serviço de análise:** Cloudflare Worker
 - **Repositório:** https://github.com/RodolphoCesarNeves/meu-jardim-ai
@@ -212,6 +212,7 @@ A área **Configurações → Backup e restauração** oferece exportação e im
 O backup usa o formato `meu-jardim-ai-backup`, versão de esquema `1`, e inclui:
 
 - Plantas e respectivos dados serializados.
+- Fotografias locais existentes, incorporadas ao JSON como Base64 e restauradas no diretório privado do aplicativo.
 - Tarefas, datas e estados de conclusão.
 - IDs de plantas excluídas (*tombstones*).
 - Histórico de análises de IA.
@@ -221,7 +222,7 @@ O backup usa o formato `meu-jardim-ai-backup`, versão de esquema `1`, e inclui:
 
 **Restauração:** o usuário seleciona um arquivo JSON, confirma a operação e o aplicativo valida o formato e a versão antes de substituir os dados locais incluídos no backup.
 
-**Atenção às fotografias:** o arquivo guarda os caminhos locais das fotos, não incorpora os bytes das imagens. Ao restaurar em outro aparelho, os caminhos originais podem não existir; será necessário adicionar novamente as fotografias. Faça uma exportação antes de restaurar, se precisar preservar o estado atual.
+**Fotografias no backup versão 2:** imagens existentes são incorporadas ao JSON e restauradas em novos caminhos privados no aparelho de destino. Para limitar uso de memória e tamanho do arquivo, cada imagem pode ter até 8 MB e o total de fotografias até 24 MB. Caminhos antigos sem arquivo correspondente são preservados como referência, mas não podem ser recuperados sem a imagem original. Backups versão 1 continuam aceitos; como não incorporavam imagens, seus caminhos continuam dependentes do dispositivo de origem. Faça uma exportação antes de restaurar, se precisar preservar o estado atual.
 
 Não há sincronização automática com Google Drive ou sincronização contínua entre dispositivos.
 
@@ -361,7 +362,7 @@ O workflow gera e disponibiliza o APK como artefato do Actions; isso não public
 Limitações confirmadas nesta versão:
 
 - Dados e histórico são locais; não há autenticação ou sincronização multi-dispositivo.
-- Backup é manual e não inclui os bytes das fotografias.
+- Backup é manual; a versão 2 inclui fotografias existentes até 8 MB por arquivo e 24 MB no total.
 - Preferências de notificações controlam a interface, mas não existem notificações push/agendadas do Android.
 - O resultado de IA depende da qualidade da imagem, do contexto, da disponibilidade dos provedores e dos limites/custos das contas configuradas.
 - O CI gera APK assinado como artefato; publicação na loja e deploy do Worker são processos separados.
@@ -380,9 +381,9 @@ Evoluções possíveis, ainda não consideradas implementadas: banco local estru
 - OpenRouter: https://openrouter.ai/docs
 
 
-## Atualização: ciclo de vida de cuidados e plantas
+## Atualização: ciclo de vida de cuidados e plantas (integrada à main)
 
-A evolução em desenvolvimento na branch `feature/plant-care-diary-lifecycle` acrescenta ao modelo local:
+A versão 0.4.0+4 integrada à `main` acrescenta ao modelo local:
 
 - Categorias de cuidados (rega, adubação, poda, replantio, pulverização, rotação do vaso, limpeza das folhas, inspeção e outros), detalhamento, recorrência, pausa e adiamento.
 - Registro de conclusão no diário da planta, com data e observação inicial.
@@ -394,3 +395,17 @@ A evolução em desenvolvimento na branch `feature/plant-care-diary-lifecycle` a
 Os campos adicionados são opcionais no JSON, mantendo a leitura de cadastros e backups legados.
 
 **Limitações ainda em evolução:** a sincronização incremental que atualiza o mesmo documento JSON no Drive ainda depende de integração de acesso persistente ao documento Android (Storage Access Framework) e tratamento dos arquivos de foto. A aba Lixeira registra identificadores de exclusão; não armazena uma cópia recuperável da planta. A verificação rápida reutiliza o fluxo de diagnóstico e histórico de IA já existente.
+
+
+## Atualização: backup portátil com fotografias
+
+A versão 0.5.0+5 evolui o formato de backup para o esquema 2:
+
+- Inclui no JSON os bytes das fotografias locais existentes, codificados em Base64.
+- Ao restaurar, grava as imagens no diretório privado do aplicativo e atualiza os caminhos nas plantas.
+- Reutiliza a mesma imagem restaurada quando ela aparece em mais de um campo do backup.
+- Mantém compatibilidade de leitura com backups do esquema 1.
+- Valida os dados das imagens antes de substituir o estado local.
+- Limites de segurança: 8 MB por imagem e 24 MB de fotografias por backup.
+
+O compartilhamento com Google Drive continua manual, pelo seletor de compartilhamento do Android. A atualização automática do mesmo arquivo no Drive e a sincronização multi-dispositivo ainda não fazem parte desta versão.
