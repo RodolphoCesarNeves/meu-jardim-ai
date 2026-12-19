@@ -12,6 +12,7 @@ class PlantStore extends ChangeNotifier {
   static const deletedStorageKey = 'meu_jardim_ai.deleted_plants.v1';
   static const trashStorageKey = 'meu_jardim_ai.trash_plants.v1';
   static const historyPrefix = 'plant_analysis_history.';
+  static const lastLocalMutationKey = 'meu_jardim_ai.backup.last_local_mutation.v1';
   SharedPreferences? _preferences;
   final List<Plant> _plants = [];
   final Set<String> _deletedPlantIds = {};
@@ -246,7 +247,7 @@ class PlantStore extends ChangeNotifier {
     };
   }
 
-  Future<void> restoreBackup(Map<String, dynamic> backup) async {
+  Future<void> restoreBackup(Map<String, dynamic> backup, {bool preserveLocalPhotos = false}) async {
     final schemaVersion = backup['schemaVersion'];
     if (backup['format'] != 'meu-jardim-ai-backup' || (schemaVersion != 1 && schemaVersion != 2 && schemaVersion != 3)) {
       throw const FormatException('Arquivo de backup incompatível ou versão não suportada.');
@@ -295,6 +296,10 @@ class PlantStore extends ChangeNotifier {
     }
     final restoredWithPhotos = <Plant>[];
     final restoredTrashWithPhotos = <Plant>[];
+    final localById = <String, Plant>{
+      for (final plant in [..._plants, ..._trash.values]) plant.id: plant,
+    };
+    final isDataOnly = backup['syncMode'] == 'data-only';
     final trashIds = restoredTrash.map((plant) => plant.id).toSet();
     final restoredPhotoPaths = <String, String>{};
     final photoStorage = PlantPhotoStorage();
@@ -309,10 +314,17 @@ class PlantStore extends ChangeNotifier {
         restoredPhotoPaths[path] = restoredPath;
         return restoredPath;
       }
-      final newCover = await restorePhoto(plant.imagePath);
+      final local = localById[plant.id];
+      final newCover = preserveLocalPhotos && isDataOnly && local != null
+          ? local.imagePath
+          : await restorePhoto(plant.imagePath);
       final newPhotos = <String>[];
-      for (final path in plant.photos) {
-        newPhotos.add(await restorePhoto(path) ?? path);
+      if (preserveLocalPhotos && isDataOnly && local != null) {
+        newPhotos.addAll(local.photos);
+      } else {
+        for (final path in plant.photos) {
+          newPhotos.add(await restorePhoto(path) ?? path);
+        }
       }
       final restoredPlant = plant.copyWith(imagePath: newCover, photos: newPhotos);
       if (trashIds.contains(plant.id)) {
@@ -351,11 +363,13 @@ class PlantStore extends ChangeNotifier {
     _plants..clear()..addAll(restoredWithPhotos);
     _trash..clear()..addEntries(restoredTrashWithPhotos.map((plant) => MapEntry(plant.id, plant)));
     _deletedPlantIds..clear()..addAll(deleted);
-    await _persist();
+    await _persist(recordLocalMutation: false);
+    final exportedAt = DateTime.tryParse(backup['exportedAt']?.toString() ?? '') ?? DateTime.now();
+    await _preferences!.setInt(lastLocalMutationKey, exportedAt.millisecondsSinceEpoch);
     notifyListeners();
   }
 
-  Future<void> _persist() async {
+  Future<void> _persist({bool recordLocalMutation = true}) async {
     _preferences ??= await SharedPreferences.getInstance();
     await _preferences!.setString(
       storageKey,
@@ -365,5 +379,34 @@ class PlantStore extends ChangeNotifier {
     await _preferences!.setString(trashStorageKey, jsonEncode(
       _trash.map((id, plant) => MapEntry(id, plant.toJson())),
     ));
+    if (recordLocalMutation) {
+      await _preferences!.setInt(lastLocalMutationKey, DateTime.now().millisecondsSinceEpoch);
+    }
+  }
+
+  Future<String> mergeBackup(Map<String, dynamic> remoteBackup) async {
+    if (remoteBackup['format'] != 'meu-jardim-ai-backup') {
+      throw const FormatException('Arquivo de backup incompatível.');
+    }
+    final remoteExportedAt = DateTime.tryParse(remoteBackup['exportedAt']?.toString() ?? '');
+    if (remoteExportedAt == null) {
+      throw const FormatException('O arquivo não possui uma data de sincronização válida.');
+    }
+    _preferences ??= await SharedPreferences.getInstance();
+    final localMillis = _preferences!.getInt(lastLocalMutationKey) ?? 0;
+    final localChangedAt = DateTime.fromMillisecondsSinceEpoch(localMillis);
+    if (remoteExportedAt.millisecondsSinceEpoch > localMillis) {
+      await restoreBackup(remoteBackup, preserveLocalPhotos: true);
+      return 'remote';
+    }
+    if (remoteExportedAt.millisecondsSinceEpoch < localMillis) {
+      return 'local';
+    }
+    return 'equal';
+  }
+
+  Future<void> markBackupSynchronized(DateTime timestamp) async {
+    _preferences ??= await SharedPreferences.getInstance();
+    await _preferences!.setInt(lastLocalMutationKey, timestamp.millisecondsSinceEpoch);
   }
 }
