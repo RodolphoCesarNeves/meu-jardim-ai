@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../plants/domain/plant.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../plants/data/plant_photo_storage.dart';
 
