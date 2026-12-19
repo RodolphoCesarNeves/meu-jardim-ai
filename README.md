@@ -433,3 +433,11 @@ A área **Plantas → Arquivo e lixeira** apresenta as plantas arquivadas e remo
 - O cálculo de atraso usa dias do calendário, evitando mostrar zero para uma tarefa vencida desde o dia anterior.
 
 A sincronização é unidirecional do estado local para o arquivo vinculado. Ela não combina automaticamente alterações feitas externamente no mesmo JSON nem sincroniza aparelhos entre si.
+
+
+## Ajustes visuais e de estado dos cuidados
+
+- Cuidados pontuais concluídos permanecem visualmente concluídos e são registrados no diário, sem exibir uma data de próxima aplicação.
+- Cuidados recorrentes concluídos exibem a próxima aplicação calculada a partir da data real de conclusão e a última aplicação; no dia seguinte, voltam ao estado pendente até o próximo vencimento.
+- Cuidados atrasados mantêm destaque vermelho e exibem a quantidade correta de dias de atraso.
+- Os cartões de cuidados usam cantos arredondados, ícones por categoria e controles em formato de cápsula para marcar como feito, além de indicadores visuais para concluído e pausado.
