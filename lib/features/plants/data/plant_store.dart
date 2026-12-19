@@ -64,6 +64,62 @@ class PlantStore extends ChangeNotifier {
     notifyListeners();
   }
 
+
+  Future<void> archive(String id) async {
+    final index = _plants.indexWhere((item) => item.id == id);
+    if (index < 0) throw StateError('Planta não encontrada.');
+    _plants[index] = _plants[index].copyWith(archivedAt: DateTime.now());
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> restoreArchived(String id) async {
+    final index = _plants.indexWhere((item) => item.id == id);
+    if (index < 0) throw StateError('Planta arquivada não encontrada.');
+    _plants[index] = _plants[index].copyWith(clearArchivedAt: true);
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<Plant> splitPlant(String id, {String? newName}) async {
+    final original = _plants.firstWhere((item) => item.id == id,
+      orElse: () => throw StateError('Planta não encontrada.'));
+    final baseName = original.name.endsWith(' 2')
+        ? original.name.substring(0, original.name.length - 2)
+        : original.name;
+    final copyName = newName != null && newName.trim().isNotEmpty
+        ? newName.trim()
+        : '$baseName 2';
+    final now = DateTime.now();
+    final duplicate = Plant(
+      id: now.microsecondsSinceEpoch.toString(),
+      name: copyName,
+      scientificName: original.scientificName,
+      health: original.health,
+      location: original.location,
+      nextTask: original.nextTask,
+      overdueDays: original.overdueDays,
+      imagePath: original.imagePath,
+      photos: original.photos,
+      careTasks: original.careTasks.map((task) => task.copyWith()).toList(),
+      diaryEntries: original.diaryEntries.map((entry) => PlantDiaryEntry(
+        id: now.microsecondsSinceEpoch.toString() + '_' + entry.id,
+        title: entry.title,
+        category: entry.category,
+        occurredAt: entry.occurredAt,
+        note: entry.note,
+      )).toList(),
+      environment: original.environment,
+      method: original.method,
+      potSize: original.potSize,
+      potType: original.potType,
+      substrates: original.substrates,
+      createdAt: now,
+    );
+    await add(duplicate);
+    return duplicate;
+  }
+
   Future<void> remove(String id) async {
     _plants.removeWhere((item) => item.id == id);
     _deletedPlantIds.add(id);

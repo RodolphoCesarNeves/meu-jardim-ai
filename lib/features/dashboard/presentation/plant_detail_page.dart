@@ -20,13 +20,23 @@ class PlantDetailPage extends ConsumerWidget {
     final title = TextEditingController(text: existing?.title ?? '');
     final interval = TextEditingController(text: (existing?.intervalDays ?? 7).toString());
     final notes = TextEditingController(text: existing?.notes ?? '');
+    final details = TextEditingController(text: existing?.customDetails ?? '');
+    var category = existing?.category ?? 'Rega';
+    const categories = ['Rega', 'Adubação', 'Poda', 'Replantio', 'Pulverização', 'Rotação do vaso', 'Limpeza das folhas', 'Inspeção', 'Outro'];
     var plannedStart = existing?.plannedStartAt ?? existing?.nextDueAt ?? DateTime.now();
     var recurring = existing?.isRecurring ?? true;
     final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AlertDialog(
         title: Text(existing == null ? 'Adicionar cuidado' : 'Editar cuidado'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: title, decoration: const InputDecoration(labelText: 'Cuidado (ex.: regar, inspecionar)')),
+          DropdownButtonFormField<String>(
+            value: category,
+            decoration: const InputDecoration(labelText: 'Tipo de cuidado'),
+            items: categories.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+            onChanged: (value) { if (value != null) setDialogState(() => category = value); },
+          ),
+          TextField(controller: details, decoration: const InputDecoration(labelText: 'Detalhamento (opcional)')),
+          TextField(controller: title, decoration: const InputDecoration(labelText: 'Título do cuidado')),
           TextField(controller: interval, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Repetir a cada quantos dias?')),
           TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'Observações (opcional)')),
           SwitchListTile(
@@ -59,12 +69,14 @@ class PlantDetailPage extends ConsumerWidget {
     ));
     if (accepted == true) {
       final days = int.tryParse(interval.text.trim());
-      if (title.text.trim().isEmpty || days == null || days < 1 || days > 3650) {
+      if ((title.text.trim().isEmpty && category == 'Outro' && details.text.trim().isEmpty) || days == null || days < 1 || days > 3650) {
         if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe um cuidado e uma frequência entre 1 e 3650 dias.')));
       } else {
         final task = PlantCareTask(
           id: existing?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
-          title: title.text.trim(),
+          title: title.text.trim().isEmpty ? category : title.text.trim(),
+          category: category,
+          customDetails: details.text.trim(),
           intervalDays: days,
           nextDueAt: existing == null ? plannedStart : (existing.isCompleted ? existing.nextDueAt : plannedStart),
           plannedStartAt: plannedStart,
@@ -87,6 +99,7 @@ class PlantDetailPage extends ConsumerWidget {
     title.dispose();
     interval.dispose();
     notes.dispose();
+    details.dispose();
   }
 
   Future<void> _deleteCare(BuildContext context, WidgetRef ref, Plant current, PlantCareTask task) async {
@@ -116,6 +129,14 @@ class PlantDetailPage extends ConsumerWidget {
       appBar: AppBar(
         title: Text(current.name),
         actions: [
+          IconButton(tooltip: 'Arquivar planta', onPressed: () async {
+            final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+              title: const Text('Arquivar planta?'),
+              content: const Text('A planta sairá do jardim principal, mas todo o histórico será preservado e poderá ser restaurado.'),
+              actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Arquivar'))],
+            ));
+            if (ok == true) { await ref.read(plantStoreProvider).archive(current.id); if (context.mounted) Navigator.pop(context); }
+          }, icon: const Icon(Icons.archive_outlined)),
           IconButton(tooltip: 'Excluir planta', onPressed: () async {
             final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
               title: const Text('Excluir planta?'), content: Text('Deseja remover "${current.name}" deste dispositivo?'),
@@ -123,6 +144,16 @@ class PlantDetailPage extends ConsumerWidget {
             ));
             if (confirmed == true) { await ref.read(plantStoreProvider).remove(current.id); if (context.mounted) Navigator.pop(context); }
           }, icon: const Icon(Icons.delete_outline)),
+          PopupMenuButton<String>(
+            tooltip: 'Mais opções',
+            onSelected: (value) async {
+              if (value == 'split') {
+                final created = await ref.read(plantStoreProvider).splitPlant(current.id);
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nova planta criada: ${created.name}')));
+              }
+            },
+            itemBuilder: (_) => const [PopupMenuItem(value: 'split', child: ListTile(leading: Icon(Icons.call_split), title: Text('Dividir planta (+2)')))],
+          ),
           IconButton(tooltip: 'Editar planta', onPressed: () async {
             final updated = await Navigator.push<Plant>(context, MaterialPageRoute(builder: (_) => EditPlantPage(plant: current)));
             if (updated != null) await ref.read(plantStoreProvider).update(updated);
@@ -158,7 +189,7 @@ class PlantDetailPage extends ConsumerWidget {
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             const Expanded(child: Text('Fotos e evolução', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-            TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DiagnosisPage(plant: current))), icon: const Icon(Icons.add_a_photo), label: const Text('Nova foto / análise')),
+            TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DiagnosisPage(plant: current))), icon: const Icon(Icons.add_a_photo), label: const Text('Verificação rápida de saúde')),
           ]),
           if (photos.isEmpty) const Text('Nenhuma foto cadastrada.')
           else SizedBox(height: 90, child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: photos.length, separatorBuilder: (_, __) => const SizedBox(width: 8), itemBuilder: (_, i) {
@@ -166,6 +197,7 @@ class PlantDetailPage extends ConsumerWidget {
             return ClipRRect(borderRadius: BorderRadius.circular(10), child: path.isNotEmpty && File(path).existsSync() ? Image.file(File(path), width: 100, height: 90, fit: BoxFit.cover) : const SizedBox(width: 100, child: Icon(Icons.broken_image)));
           })),
         ]))),
+        _PlantDiaryCard(plant: current),
         _PlantAnalysisHistoryCard(plantId: current.id),
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -175,10 +207,10 @@ class PlantDetailPage extends ConsumerWidget {
           if (tasks.isEmpty) const Text('Cadastre cuidados com frequência para criar lembretes recorrentes.')
           else ...tasks.map((task) {
             final overdue = task.isOverdue;
-            final status = task.isCompleted ? 'Concluído' : overdue ? 'Atrasado há ${task.overdueDays} dias' : task.isDueToday ? 'Vence hoje' : 'Próxima aplicação: ${_date(task.nextDueAt)}';
+            final status = task.isPaused ? 'Pausado' : task.isCompleted ? 'Concluído • próxima: ${_date(task.nextDueAt)}' : overdue ? 'Atrasado há ${task.overdueDays} dias' : task.isDueToday ? 'Vence hoje' : 'Próxima aplicação: ${_date(task.nextDueAt)}';
             return Container(
               margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: task.isCompleted ? AppColors.emerald.withValues(alpha: .14) : overdue ? const Color(0xFF4A2424) : AppColors.moss, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: task.isPaused ? AppColors.muted.withValues(alpha: .12) : task.isCompleted ? AppColors.emerald.withValues(alpha: .14) : overdue ? const Color(0xFF4A2424) : AppColors.moss, borderRadius: BorderRadius.circular(12)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(child: Text(task.title, style: TextStyle(fontWeight: FontWeight.w600, decoration: task.isCompleted ? TextDecoration.lineThrough : null))),
@@ -186,27 +218,48 @@ class PlantDetailPage extends ConsumerWidget {
                     value: task.isCompleted,
                     activeColor: AppColors.emerald,
                     checkColor: Colors.white,
-                    onChanged: (checked) async {
-                      final updatedTasks = current.careTasks.map((item) {
-                        if (item.id != task.id) return item;
-                        return checked == true ? item.complete() : item.reopen();
-                      }).toList();
-                      await ref.read(plantStoreProvider).update(current.copyWith(careTasks: updatedTasks));
+                    onChanged: task.isPaused ? null : (checked) async {
+                      final now = DateTime.now();
+                      final updatedTasks = current.careTasks.map((item) => item.id != task.id ? item : checked == true ? item.complete(now) : item.reopen()).toList();
+                      final diary = checked == true ? [
+                        PlantDiaryEntry(id: now.microsecondsSinceEpoch.toString(), title: task.title, category: task.category, occurredAt: now, note: task.customDetails.isEmpty ? task.notes : task.customDetails),
+                        ...current.diaryEntries,
+                      ] : current.diaryEntries;
+                      await ref.read(plantStoreProvider).update(current.copyWith(careTasks: updatedTasks, diaryEntries: diary));
                     },
                   ),
                   PopupMenuButton<String>(
                     tooltip: 'Ações do cuidado',
                     onSelected: (action) {
                       if (action == 'edit') _editCare(context, ref, current, existing: task);
+                      if (action == 'undo') {
+                        final updated = current.careTasks.map((item) => item.id == task.id ? item.reopen() : item).toList();
+                        ref.read(plantStoreProvider).update(current.copyWith(careTasks: updated));
+                      }
                       if (action == 'delete') _deleteCare(context, ref, current, task);
+                      if (action == 'pause' || action == 'resume') {
+                        final updated = current.careTasks.map((item) => item.id != task.id ? item : action == 'pause' ? item.pause() : item.resume()).toList();
+                        ref.read(plantStoreProvider).update(current.copyWith(careTasks: updated));
+                      }
+                      if (action.startsWith('snooze')) {
+                        final days = int.parse(action.substring(5));
+                        final updated = current.careTasks.map((item) => item.id != task.id ? item : item.postpone(Duration(days: days))).toList();
+                        ref.read(plantStoreProvider).update(current.copyWith(careTasks: updated));
+                      }
                     },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit), title: Text('Editar'))),
-                      PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Excluir'))),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit), title: Text('Editar'))),
+                      if (task.lastCompletedAt != null && task.previousDueAt != null) const PopupMenuItem(value: 'undo', child: ListTile(leading: Icon(Icons.undo), title: Text('Desfazer conclusão'))),
+                      PopupMenuItem(value: task.isPaused ? 'resume' : 'pause', child: ListTile(leading: Icon(task.isPaused ? Icons.play_arrow : Icons.pause), title: Text(task.isPaused ? 'Retomar' : 'Pausar'))),
+                      const PopupMenuItem(value: 'snooze1', child: ListTile(leading: Icon(Icons.snooze), title: Text('Adiar 1 dia'))),
+                      const PopupMenuItem(value: 'snooze3', child: ListTile(leading: Icon(Icons.calendar_today), title: Text('Adiar 3 dias'))),
+                      const PopupMenuItem(value: 'snooze7', child: ListTile(leading: Icon(Icons.event), title: Text('Adiar 1 semana'))),
+                      const PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Excluir'))),
                     ],
                   ),
                 ]),
                 Text('${task.isRecurring ? 'A cada ${task.intervalDays} dias' : 'Cuidado pontual'} • $status', style: TextStyle(color: overdue ? AppColors.danger : task.isCompleted ? AppColors.emerald : AppColors.muted)),
+                if (task.customDetails.isNotEmpty) Text(task.customDetails, style: const TextStyle(fontSize: 12)),
                 if (task.lastCompletedAt != null) Text('Última aplicação: ${_date(task.lastCompletedAt!)}', style: const TextStyle(fontSize: 12)),
                 if (task.notes.isNotEmpty) Text(task.notes, style: const TextStyle(fontSize: 12)),
               ]),
@@ -219,6 +272,98 @@ class PlantDetailPage extends ConsumerWidget {
   }
 }
 
+
+class _PlantDiaryCard extends StatelessWidget {
+  const _PlantDiaryCard({required this.plant});
+  final Plant plant;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = [...plant.diaryEntries]..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+    final visible = entries.take(3).toList();
+    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(child: Text('Diário da planta', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+          TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _PlantDiaryPage(plant: plant))), child: Text('Ver tudo (${entries.length})')),
+        ]),
+        if (visible.isEmpty) const Text('As atividades concluídas aparecerão aqui.')
+        else ...visible.map((entry) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(_diaryIcon(entry.category), color: _diaryColor(entry.category)),
+          title: Text(entry.title),
+          subtitle: Text('${entry.category} • ${entry.occurredAt.day.toString().padLeft(2, '0')}/${entry.occurredAt.month.toString().padLeft(2, '0')}/${entry.occurredAt.year}${entry.note.isEmpty ? '' : ' • ${entry.note}'}'),
+        )),
+      ],
+    )));
+  }
+}
+
+class _PlantDiaryPage extends ConsumerWidget {
+  const _PlantDiaryPage({required this.plant});
+  final Plant plant;
+
+  Future<void> _editEntry(BuildContext context, WidgetRef ref, Plant current, PlantDiaryEntry entry) async {
+    final note = TextEditingController(text: entry.note);
+    var date = entry.occurredAt;
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setState) => AlertDialog(
+      title: const Text('Editar registro'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(leading: const Icon(Icons.calendar_month), title: const Text('Data do cuidado'), subtitle: Text(_date(date)), onTap: () async {
+          final picked = await showDatePicker(context: ctx, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime.now().add(const Duration(days: 3650)));
+          if (picked != null) setState(() => date = picked);
+        }),
+        TextField(controller: note, maxLines: 3, decoration: const InputDecoration(labelText: 'Nota')),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar'))],
+    )));
+    if (accepted == true) {
+      final updated = current.diaryEntries.map((item) => item.id == entry.id ? item.copyWith(occurredAt: date, note: note.text.trim()) : item).toList();
+      await ref.read(plantStoreProvider).update(current.copyWith(diaryEntries: updated));
+    }
+    note.dispose();
+  }
+
+  Future<void> _deleteEntry(BuildContext context, WidgetRef ref, Plant current, PlantDiaryEntry entry) async {
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Excluir registro?'), content: Text('Remover "${entry.title}" do diário?'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Excluir'))],
+    ));
+    if (accepted == true) await ref.read(plantStoreProvider).update(current.copyWith(diaryEntries: current.diaryEntries.where((item) => item.id != entry.id).toList()));
+  }
+
+  String _date(DateTime value) => '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(plantStoreProvider).plants.firstWhere((item) => item.id == plant.id, orElse: () => plant);
+    final entries = [...current.diaryEntries]..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+    return Scaffold(appBar: AppBar(title: const Text('Diário da planta')), body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: entries.map((entry) => Card(child: ListTile(
+        leading: Icon(_diaryIcon(entry.category), color: _diaryColor(entry.category)),
+        title: Text(entry.title), subtitle: Text('${entry.category} • ${_date(entry.occurredAt)}\n${entry.note}'),
+        trailing: PopupMenuButton<String>(
+          onSelected: (action) => action == 'edit' ? _editEntry(context, ref, current, entry) : _deleteEntry(context, ref, current, entry),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'edit', child: Text('Editar data / nota')),
+            PopupMenuItem(value: 'delete', child: Text('Excluir registro')),
+          ],
+        ),
+      ))).toList(),
+    ));
+  }
+}
+
+IconData _diaryIcon(String category) => switch (category) {
+  'Rega' => Icons.water_drop, 'Adubação' => Icons.science, 'Poda' => Icons.content_cut,
+  'Inspeção' => Icons.search, 'Pulverização' => Icons.opacity, 'Limpeza das folhas' => Icons.cleaning_services,
+  'Rotação do vaso' => Icons.rotate_right, _ => Icons.eco,
+};
+Color _diaryColor(String category) => switch (category) {
+  'Rega' => Colors.lightBlue, 'Adubação' => Colors.orange, 'Inspeção' => Colors.purple,
+  'Poda' => Colors.green, 'Pulverização' => Colors.amber, _ => AppColors.emerald,
+};
 
 class _PlantAnalysisHistoryCard extends StatelessWidget {
   const _PlantAnalysisHistoryCard({required this.plantId});

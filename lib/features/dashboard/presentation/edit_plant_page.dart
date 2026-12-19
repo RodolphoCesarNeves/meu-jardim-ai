@@ -1,8 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../plants/domain/plant.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../plants/data/plant_photo_storage.dart';
 
 class EditPlantPage extends StatefulWidget {
@@ -15,6 +14,8 @@ class EditPlantPage extends StatefulWidget {
 class _EditPlantPageState extends State<EditPlantPage> {
   final _form = GlobalKey<FormState>();
   final _potSize = TextEditingController();
+  final _name = TextEditingController();
+  final _scientificName = TextEditingController();
   late String _environment;
   late String _method;
   late String _pot;
@@ -33,6 +34,8 @@ class _EditPlantPageState extends State<EditPlantPage> {
   @override
   void initState() {
     super.initState();
+    _name.text = widget.plant.name;
+    _scientificName.text = widget.plant.scientificName;
     _environment = widget.plant.environment == PlantEnvironment.indoor ? 'Interno' : 'Externo';
     _method = switch (widget.plant.method) {
       GrowingMethod.soil => 'Solo',
@@ -49,6 +52,8 @@ class _EditPlantPageState extends State<EditPlantPage> {
   @override
   void dispose() {
     _potSize.dispose();
+    _name.dispose();
+    _scientificName.dispose();
     super.dispose();
   }
 
@@ -90,6 +95,8 @@ class _EditPlantPageState extends State<EditPlantPage> {
       savedPhoto = await PlantPhotoStorage().persist(_photoPath!, widget.plant.id);
     }
     final updated = widget.plant.copyWith(
+      name: _name.text.trim(),
+      scientificName: _scientificName.text.trim(),
       environment: _environment == 'Interno' ? PlantEnvironment.indoor : PlantEnvironment.outdoor,
       method: method,
       potSize: _potSize.text.trim(),
@@ -112,8 +119,10 @@ class _EditPlantPageState extends State<EditPlantPage> {
       child: ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 32), children: [
         OutlinedButton.icon(onPressed: _photo, icon: const Icon(Icons.add_a_photo), label: Text(_photoPath == null ? 'Alterar foto' : 'Foto selecionada')),
         if (_photoPath != null && File(_photoPath!).existsSync()) Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.file(File(_photoPath!), height: 170, fit: BoxFit.cover))),
-        Text(widget.plant.name, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-        Text(widget.plant.scientificName, style: const TextStyle(color: AppColors.muted)),
+        TextFormField(controller: _name, decoration: const InputDecoration(labelText: 'Nome comum'), validator: (v) => (v?.trim().isEmpty ?? true) ? 'Informe o nome da planta.' : null),
+        const SizedBox(height: 8),
+        TextFormField(controller: _scientificName, decoration: const InputDecoration(labelText: 'Espécie / nome científico')),
+        const SizedBox(height: 8),
         _dropdown('Ambiente', _environment, ['Interno', 'Externo'], (v) => setState(() => _environment = v)),
         _dropdown('Método de cultivo', _method, ['Solo', 'Hidroponia', 'Semi-hidroponia'], (v) => setState(() => _method = v)),
         const Text('Tamanho do vaso'),

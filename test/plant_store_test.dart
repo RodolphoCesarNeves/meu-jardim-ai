@@ -90,6 +90,7 @@ void main() {
     ).complete(completedAt);
 
     expect(task.lastCompletedAt, completedAt);
+    expect(task.isCompleted, isFalse);
     expect(task.nextDueAt, DateTime(2027, 1, 1, 10));
     expect(task.intervalDays, 14);
   });
@@ -103,7 +104,7 @@ void main() {
       nextDueAt: originalDue,
     );
     final completed = task.complete(DateTime(2026, 12, 18));
-    expect(completed.isCompleted, isTrue);
+    expect(completed.isCompleted, isFalse);
     expect(completed.previousDueAt, originalDue);
     expect(completed.nextDueAt, DateTime(2026, 12, 23));
 
@@ -174,6 +175,61 @@ void main() {
       throwsFormatException,
     );
     expect(store.plants.map((plant) => plant.id).toList(), before);
+  });
+
+
+  test('care task pause, resume and postpone preserve schedule semantics', () {
+    final due = DateTime(2026, 12, 20);
+    final task = PlantCareTask(id: 'care-state', title: 'Regar', intervalDays: 7, nextDueAt: due);
+    final paused = task.pause();
+    expect(paused.isPaused, isTrue);
+    expect(paused.nextDueAt, due);
+    expect(paused.isOverdue, isFalse);
+    final resumed = paused.resume();
+    expect(resumed.isPaused, isFalse);
+    expect(resumed.nextDueAt, due);
+    final postponed = resumed.postpone(const Duration(days: 3));
+    expect(postponed.nextDueAt, due.add(const Duration(days: 3)));
+  });
+
+  test('new care and diary fields round trip while legacy JSON remains compatible', () {
+    final task = PlantCareTask(id: 'fertilize', title: 'Adubar', intervalDays: 30,
+      nextDueAt: DateTime(2026, 12, 30), category: 'Adubação',
+      customDetails: 'NPK equilibrado', isPaused: true);
+    final entry = PlantDiaryEntry(id: 'diary-1', title: 'Adubar', category: 'Adubação',
+      occurredAt: DateTime(2026, 12, 19), note: 'Dose reduzida');
+    final plant = makePlant('diary-plant', 'Ficus').copyWith(careTasks: [task], diaryEntries: [entry]);
+    final restored = Plant.fromJson(plant.toJson());
+    expect(restored.careTasks.single.category, 'Adubação');
+    expect(restored.careTasks.single.customDetails, 'NPK equilibrado');
+    expect(restored.careTasks.single.isPaused, isTrue);
+    expect(restored.diaryEntries.single.note, 'Dose reduzida');
+  });
+
+  test('archive and restore preserve plant identity and history', () async {
+    final store = PlantStore();
+    await store.load();
+    final plant = makePlant('archive-me', 'Ficus').copyWith(
+      diaryEntries: [PlantDiaryEntry(id: 'd1', title: 'Rega', category: 'Rega', occurredAt: DateTime(2026, 12, 19))],
+    );
+    await store.add(plant);
+    await store.archive(plant.id);
+    expect(store.plants.firstWhere((item) => item.id == plant.id).isArchived, isTrue);
+    await store.restoreArchived(plant.id);
+    final restored = store.plants.firstWhere((item) => item.id == plant.id);
+    expect(restored.isArchived, isFalse);
+    expect(restored.diaryEntries, hasLength(1));
+  });
+
+  test('split plant creates an independent copy with suffix 2', () async {
+    final store = PlantStore();
+    await store.load();
+    final plant = makePlant('split-me', 'Gravetinho');
+    await store.add(plant);
+    final copy = await store.splitPlant(plant.id);
+    expect(copy.name, 'Gravetinho 2');
+    expect(copy.id, isNot(plant.id));
+    expect(store.plants.where((item) => item.name.startsWith('Gravetinho')), hasLength(2));
   });
 
 }

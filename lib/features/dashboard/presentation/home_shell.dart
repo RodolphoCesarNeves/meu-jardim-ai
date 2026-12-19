@@ -8,6 +8,7 @@ import '../../reminders/presentation/reminders_page.dart';
 import 'plant_detail_page.dart';
 import 'add_plant_page.dart';
 import 'settings_page.dart';
+import 'plant_archive_page.dart';
 
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
@@ -20,8 +21,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget build(BuildContext context) {
     final store = ref.watch(plantStoreProvider);
     final pages = [
-      DashboardPage(plants: store.plants, loading: store.isLoading, error: store.error),
-      PlantsPage(plants: store.plants, loading: store.isLoading),
+      DashboardPage(plants: store.plants.where((plant) => !plant.isArchived).toList(), loading: store.isLoading, error: store.error),
+      PlantsPage(plants: store.plants.where((plant) => !plant.isArchived).toList(), loading: store.isLoading),
       const RemindersPage(),
       const SettingsPage(),
     ];
@@ -128,6 +129,7 @@ class PlantsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Plantas'), actions: [
+      IconButton(tooltip: 'Arquivo e lixeira', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlantArchivePage())), icon: const Icon(Icons.archive_outlined)),
       IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddPlantPage())), icon: const Icon(Icons.add)),
     ]),
     body: loading ? const Center(child: CircularProgressIndicator())
