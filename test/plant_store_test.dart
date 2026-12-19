@@ -90,6 +90,7 @@ void main() {
     ).complete(completedAt);
 
     expect(task.lastCompletedAt, completedAt);
+    expect(task.isCompleted, isFalse);
     expect(task.nextDueAt, DateTime(2027, 1, 1, 10));
     expect(task.intervalDays, 14);
   });
@@ -103,7 +104,7 @@ void main() {
       nextDueAt: originalDue,
     );
     final completed = task.complete(DateTime(2026, 12, 18));
-    expect(completed.isCompleted, isTrue);
+    expect(completed.isCompleted, isFalse);
     expect(completed.previousDueAt, originalDue);
     expect(completed.nextDueAt, DateTime(2026, 12, 23));
 
