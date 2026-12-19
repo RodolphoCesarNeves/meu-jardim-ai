@@ -1,8 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../plants/domain/plant.dart';
 import '../../plants/data/plant_photo_storage.dart';
 
 class EditPlantPage extends StatefulWidget {
