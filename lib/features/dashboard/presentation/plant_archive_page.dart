@@ -25,8 +25,8 @@ class PlantArchivePage extends ConsumerWidget {
         appBar: AppBar(
           title: const Text('Arquivo e lixeira'),
           bottom: TabBar(tabs: [
-            Tab(text: 'Arquivadas (' + archived.length.toString() + ')'),
-            Tab(text: 'Lixeira (' + trashed.length.toString() + ')'),
+            Tab(text: 'Arquivadas (${archived.length})'),
+            Tab(text: 'Lixeira (${trashed.length})'),
           ]),
         ),
         body: TabBarView(children: [
@@ -59,14 +59,14 @@ class _ArchivedPlantsList extends ConsumerWidget {
         return Card(child: ListTile(
           leading: _PlantAvatar(plant: plant),
           title: Text(plant.name),
-          subtitle: Text('Arquivada em ' + _date(plant.archivedAt)),
+          subtitle: Text('Arquivada em ${_date(plant.archivedAt)}'),
           trailing: IconButton(
             tooltip: 'Restaurar ao jardim',
             icon: const Icon(Icons.unarchive, color: AppColors.emerald),
             onPressed: () async {
               await ref.read(plantStoreProvider).restoreArchived(plant.id);
               if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plant.name + ' voltou ao jardim.')));
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${plant.name} voltou ao jardim.')));
             },
           ),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlantDetailPage(plant: plant))),
@@ -104,7 +104,7 @@ class _TrashedPlantsList extends ConsumerWidget {
         ...plants.map((plant) => Card(child: ListTile(
           leading: _PlantAvatar(plant: plant),
           title: Text(plant.name),
-          subtitle: Text(plant.scientificName + '\n' + plant.careTasks.length.toString() + ' cuidados • ' + plant.diaryEntries.length.toString() + ' registros no diário'),
+          subtitle: Text('${plant.scientificName}\n${plant.careTasks.length} cuidados • ${plant.diaryEntries.length} registros no diário'),
           isThreeLine: true,
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlantDetailPage(plant: plant))),
           trailing: PopupMenuButton<String>(
@@ -113,13 +113,13 @@ class _TrashedPlantsList extends ConsumerWidget {
               if (action == 'restore') {
                 await ref.read(plantStoreProvider).restoreDeleted(plant.id);
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plant.name + ' restaurada ao jardim.')));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${plant.name} restaurada ao jardim.')));
               } else if (action == 'delete') {
                 final confirmed = await _confirmPermanentDelete(context, plant);
                 if (!confirmed || !context.mounted) return;
                 await ref.read(plantStoreProvider).permanentlyDelete(plant.id);
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plant.name + ' excluída permanentemente.')));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${plant.name} excluída permanentemente.')));
               }
             },
             itemBuilder: (_) => const [
@@ -138,7 +138,7 @@ Future<bool> _confirmPermanentDelete(BuildContext context, Plant plant) async {
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text('Excluir permanentemente?'),
-      content: Text('“' + plant.name + '” e seus dados armazenados na lixeira serão removidos deste dispositivo. Esta ação não pode ser desfeita.'),
+      content: Text('“${plant.name}” e seus dados armazenados na lixeira serão removidos deste dispositivo. Esta ação não pode ser desfeita.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
         FilledButton(
@@ -160,7 +160,7 @@ class _PlantAvatar extends StatelessWidget {
     final path = plant.imagePath;
     final hasPhoto = path != null && File(path).existsSync();
     return CircleAvatar(
-      backgroundImage: hasPhoto ? FileImage(File(path!)) : null,
+      backgroundImage: hasPhoto ? FileImage(File(path)) : null,
       child: hasPhoto ? null : const Icon(Icons.local_florist),
     );
   }
@@ -191,5 +191,5 @@ String _date(DateTime? value) {
   if (value == null) return 'data desconhecida';
   final day = value.day.toString().padLeft(2, '0');
   final month = value.month.toString().padLeft(2, '0');
-  return day + '/' + month + '/' + value.year.toString();
+  return '$day/$month/${value.year}';
 }
