@@ -160,7 +160,7 @@ class _PlantAvatar extends StatelessWidget {
     final path = plant.imagePath;
     final hasPhoto = path != null && File(path).existsSync();
     return CircleAvatar(
-      backgroundImage: hasPhoto ? FileImage(File(path)) : null,
+      backgroundImage: hasPhoto ? FileImage(File(path!)) : null,
       child: hasPhoto ? null : const Icon(Icons.local_florist),
     );
   }
