@@ -378,3 +378,19 @@ Evoluções possíveis, ainda não consideradas implementadas: banco local estru
 - Groq API: https://console.groq.com/docs
 - Cloudflare Workers AI: https://developers.cloudflare.com/workers-ai/
 - OpenRouter: https://openrouter.ai/docs
+
+
+## Atualização: ciclo de vida de cuidados e plantas
+
+A evolução em desenvolvimento na branch `feature/plant-care-diary-lifecycle` acrescenta ao modelo local:
+
+- Categorias de cuidados (rega, adubação, poda, replantio, pulverização, rotação do vaso, limpeza das folhas, inspeção e outros), detalhamento, recorrência, pausa e adiamento.
+- Registro de conclusão no diário da planta, com data e observação inicial.
+- Diário com visualização das três atividades mais recentes e acesso ao histórico completo, incluindo edição da data/nota e exclusão de uma entrada.
+- Edição do nome comum e da espécie.
+- Arquivamento e restauração de plantas sem descartar fotografias, cronograma ou histórico.
+- Divisão de planta, criando uma segunda ficha independente com sufixo `2`.
+
+Os campos adicionados são opcionais no JSON, mantendo a leitura de cadastros e backups legados.
+
+**Limitações ainda em evolução:** a sincronização incremental que atualiza o mesmo documento JSON no Drive ainda depende de integração de acesso persistente ao documento Android (Storage Access Framework) e tratamento dos arquivos de foto. A aba Lixeira registra identificadores de exclusão; não armazena uma cópia recuperável da planta. A verificação rápida reutiliza o fluxo de diagnóstico e histórico de IA já existente.
