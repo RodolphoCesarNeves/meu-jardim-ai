@@ -64,6 +64,7 @@ class PlantStore extends ChangeNotifier {
       throw ArgumentError('Já existe uma planta com este identificador.');
     }
     _deletedPlantIds.remove(plant.id);
+    _trash.remove(plant.id);
     _plants.insert(0, plant);
     await _persist();
     notifyListeners();
@@ -259,6 +260,7 @@ class PlantStore extends ChangeNotifier {
     }
     final restoredWithPhotos = <Plant>[];
     final restoredTrashWithPhotos = <Plant>[];
+    final trashIds = restoredTrash.map((plant) => plant.id).toSet();
     final restoredPhotoPaths = <String, String>{};
     final photoStorage = PlantPhotoStorage();
     for (final plant in [...restoredPlants, ...restoredTrash]) {
@@ -278,7 +280,7 @@ class PlantStore extends ChangeNotifier {
         newPhotos.add(await restorePhoto(path) ?? path);
       }
       final restoredPlant = plant.copyWith(imagePath: newCover, photos: newPhotos);
-      if (_trash.containsKey(plant.id) || restoredTrash.any((item) => item.id == plant.id)) {
+      if (trashIds.contains(plant.id)) {
         restoredTrashWithPhotos.add(restoredPlant);
       } else {
         restoredWithPhotos.add(restoredPlant);
