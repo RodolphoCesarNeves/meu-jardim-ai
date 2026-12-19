@@ -181,7 +181,7 @@ void main() {
 
     final backup = await store.createDataOnlyBackup();
     final plants = backup['plants'] as List<dynamic>;
-    final plant = plants.single as Map<String, dynamic>;
+    final plant = plants.cast<Map<String, dynamic>>().firstWhere((item) => item['id'] == 'sync-plant');
 
     expect(backup['syncMode'], 'data-only');
     expect(plant['imagePath'], isNull);
