@@ -145,6 +145,7 @@ void main() {
     final store = PlantStore();
     await store.load();
     await store.add(makePlant('backup-plant', 'Costela-de-adão'));
+    await store.add(makePlant('deleted-plant-id', 'Planta removida'));
     await store.remove('deleted-plant-id');
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('plant_analysis_history.backup-plant', '[{"commonName":"Costela","healthScore":90}]');
@@ -152,9 +153,10 @@ void main() {
     await prefs.setBool('meu_jardim_ai.notifications.care', false);
 
     final backup = await store.createBackup();
-    expect(backup['schemaVersion'], 2);
+    expect(backup['schemaVersion'], 3);
     expect(backup['photoAssets'], isA<Map>());
     expect(backup['deletedPlantIds'], contains('deleted-plant-id'));
+    expect(backup['deletedPlants'], isA<List>());
 
     SharedPreferences.setMockInitialValues({});
     final restoredStore = PlantStore();
@@ -165,6 +167,49 @@ void main() {
     expect(restoredPrefs.getString('plant_analysis_history.backup-plant'), isNotNull);
     expect(restoredPrefs.getString('meu_jardim_ai.profile.name'), 'Jardineiro');
     expect(restoredPrefs.getBool('meu_jardim_ai.notifications.care'), isFalse);
+  });
+
+  test('deleted plants are recoverable and remain recoverable after reload', () async {
+    final store = PlantStore();
+    await store.load();
+    final plant = makePlant('trash-me', 'Orquídea').copyWith(
+      diaryEntries: [PlantDiaryEntry(id: 'trash-diary', title: 'Rega', category: 'Rega', occurredAt: DateTime(2026, 12, 19))],
+    );
+    await store.add(plant);
+    await store.remove(plant.id);
+    expect(store.plants.any((item) => item.id == plant.id), isFalse);
+    expect(store.trashedPlants.single.id, plant.id);
+    final reloaded = PlantStore();
+    await reloaded.load();
+    expect(reloaded.trashedPlants.single.diaryEntries.single.id, 'trash-diary');
+    await reloaded.restoreDeleted(plant.id);
+    expect(reloaded.plants.any((item) => item.id == plant.id), isTrue);
+    expect(reloaded.trashedPlants, isEmpty);
+    expect(reloaded.deletedPlantIds, isNot(contains(plant.id)));
+  });
+
+  test('permanent deletion removes trash record but keeps tombstone', () async {
+    final store = PlantStore();
+    await store.load();
+    await store.add(makePlant('purge-me', 'Cacto'));
+    await store.remove('purge-me');
+    await store.permanentlyDelete('purge-me');
+    expect(store.trashedPlants, isEmpty);
+    expect(store.deletedPlantIds, contains('purge-me'));
+  });
+
+  test('schema 3 backup preserves recoverable deleted plants', () async {
+    final store = PlantStore();
+    await store.load();
+    await store.add(makePlant('backup-trash', 'Antúrio'));
+    await store.remove('backup-trash');
+    final backup = await store.createBackup();
+    SharedPreferences.setMockInitialValues({});
+    final restored = PlantStore();
+    await restored.restoreBackup(backup);
+    expect(restored.trashedPlants.single.name, 'Antúrio');
+    await restored.restoreDeleted('backup-trash');
+    expect(restored.plants.singleWhere((item) => item.id == 'backup-trash').name, 'Antúrio');
   });
 
   test('backup rejects unsupported format without changing current plants', () async {

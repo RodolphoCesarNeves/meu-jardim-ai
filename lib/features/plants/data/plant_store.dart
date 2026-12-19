@@ -10,16 +10,19 @@ class PlantStore extends ChangeNotifier {
   PlantStore({SharedPreferences? preferences}) : _preferences = preferences;
   static const storageKey = 'meu_jardim_ai.plants.v1';
   static const deletedStorageKey = 'meu_jardim_ai.deleted_plants.v1';
+  static const trashStorageKey = 'meu_jardim_ai.trash_plants.v1';
   static const historyPrefix = 'plant_analysis_history.';
   SharedPreferences? _preferences;
   final List<Plant> _plants = [];
   final Set<String> _deletedPlantIds = {};
+  final Map<String, Plant> _trash = {};
   bool _loading = true;
   String? _error;
   List<Plant> get plants => List.unmodifiable(_plants);
   bool get isLoading => _loading;
   String? get error => _error;
   Set<String> get deletedPlantIds => Set.unmodifiable(_deletedPlantIds);
+  List<Plant> get trashedPlants => List.unmodifiable(_trash.values);
 
   Future<void> load() async {
     _loading = true;
@@ -37,6 +40,14 @@ class PlantStore extends ChangeNotifier {
       _deletedPlantIds
         ..clear()
         ..addAll(_preferences!.getStringList(deletedStorageKey) ?? const []);
+      final rawTrash = _preferences!.getString(trashStorageKey);
+      _trash
+        ..clear()
+        ..addAll(rawTrash == null
+            ? const <String, Plant>{}
+            : (jsonDecode(rawTrash) as Map<String, dynamic>).map(
+                (id, item) => MapEntry(id, Plant.fromJson(item as Map<String, dynamic>)),
+              ));
       if (raw == null) await _persist();
       _error = null;
     } catch (_) {
@@ -53,6 +64,7 @@ class PlantStore extends ChangeNotifier {
       throw ArgumentError('Já existe uma planta com este identificador.');
     }
     _deletedPlantIds.remove(plant.id);
+    _trash.remove(plant.id);
     _plants.insert(0, plant);
     await _persist();
     notifyListeners();
@@ -123,7 +135,31 @@ class PlantStore extends ChangeNotifier {
   }
 
   Future<void> remove(String id) async {
-    _plants.removeWhere((item) => item.id == id);
+    final index = _plants.indexWhere((item) => item.id == id);
+    if (index < 0) throw StateError('Planta não encontrada.');
+    final removed = _plants.removeAt(index);
+    _trash[id] = removed;
+    _deletedPlantIds.add(id);
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> restoreDeleted(String id) async {
+    final plant = _trash.remove(id);
+    if (plant == null) throw StateError('Planta não encontrada na lixeira.');
+    if (_plants.any((item) => item.id == id)) {
+      _trash[id] = plant;
+      throw StateError('Já existe uma planta ativa com este identificador.');
+    }
+    _deletedPlantIds.remove(id);
+    _plants.insert(0, plant);
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> permanentlyDelete(String id) async {
+    if (!_trash.containsKey(id)) throw StateError('Planta não encontrada na lixeira.');
+    _trash.remove(id);
     _deletedPlantIds.add(id);
     await _persist();
     notifyListeners();
@@ -144,7 +180,7 @@ class PlantStore extends ChangeNotifier {
     const maxTotalPhotoBytes = 24 * 1024 * 1024;
     var totalPhotoBytes = 0;
     final photoAssets = <String, Object?>{};
-    for (final plant in _plants) {
+    for (final plant in <Plant>[..._plants, ..._trash.values]) {
       for (final photoPath in plant.allPhotos) {
         if (photoAssets.containsKey(photoPath)) continue;
         final photoFile = File(photoPath);
@@ -164,9 +200,10 @@ class PlantStore extends ChangeNotifier {
     }
     return {
       'format': 'meu-jardim-ai-backup',
-      'schemaVersion': 2,
+      'schemaVersion': 3,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'plants': _plants.map((plant) => plant.toJson()).toList(),
+      'deletedPlants': _trash.values.map((plant) => plant.toJson()).toList(),
       'deletedPlantIds': _deletedPlantIds.toList()..sort(),
       'analysisHistory': histories,
       'appPreferences': appPreferences,
@@ -176,23 +213,29 @@ class PlantStore extends ChangeNotifier {
 
   Future<void> restoreBackup(Map<String, dynamic> backup) async {
     final schemaVersion = backup['schemaVersion'];
-    if (backup['format'] != 'meu-jardim-ai-backup' || (schemaVersion != 1 && schemaVersion != 2)) {
+    if (backup['format'] != 'meu-jardim-ai-backup' || (schemaVersion != 1 && schemaVersion != 2 && schemaVersion != 3)) {
       throw const FormatException('Arquivo de backup incompatível ou versão não suportada.');
     }
     final rawPlants = backup['plants'];
+    final rawDeletedPlants = backup['deletedPlants'] ?? <dynamic>[];
     final rawDeleted = backup['deletedPlantIds'];
     final rawHistory = backup['analysisHistory'];
     final rawAppPreferences = backup['appPreferences'] ?? <String, dynamic>{};
     final rawPhotoAssets = backup['photoAssets'] ?? <String, dynamic>{};
-    if (rawPlants is! List || rawDeleted is! List || rawHistory is! Map || rawAppPreferences is! Map || rawPhotoAssets is! Map) {
+    if (rawPlants is! List || rawDeleted is! List || rawDeletedPlants is! List || rawHistory is! Map || rawAppPreferences is! Map || rawPhotoAssets is! Map) {
       throw const FormatException('O backup está incompleto ou possui estrutura inválida.');
     }
     final restoredPlants = rawPlants.map((item) {
       if (item is! Map) throw const FormatException('Registro de planta inválido.');
       return Plant.fromJson(Map<String, dynamic>.from(item));
     }).toList();
-    final ids = restoredPlants.map((plant) => plant.id).toSet();
-    if (ids.length != restoredPlants.length) {
+    final restoredTrash = rawDeletedPlants.map((item) {
+      if (item is! Map) throw const FormatException('Registro da lixeira inválido.');
+      return Plant.fromJson(Map<String, dynamic>.from(item));
+    }).toList();
+    final allRestoredIds = [...restoredPlants, ...restoredTrash].map((plant) => plant.id).toList();
+    final ids = allRestoredIds.toSet();
+    if (ids.length != allRestoredIds.length) {
       throw const FormatException('O backup contém identificadores de plantas duplicados.');
     }
     final deleted = rawDeleted.map((id) => id.toString()).toSet();
@@ -216,9 +259,11 @@ class PlantStore extends ChangeNotifier {
       }
     }
     final restoredWithPhotos = <Plant>[];
+    final restoredTrashWithPhotos = <Plant>[];
+    final trashIds = restoredTrash.map((plant) => plant.id).toSet();
     final restoredPhotoPaths = <String, String>{};
     final photoStorage = PlantPhotoStorage();
-    for (final plant in restoredPlants) {
+    for (final plant in [...restoredPlants, ...restoredTrash]) {
       Future<String?> restorePhoto(String? path) async {
         if (path == null || path.isEmpty) return path;
         final existing = restoredPhotoPaths[path];
@@ -234,10 +279,12 @@ class PlantStore extends ChangeNotifier {
       for (final path in plant.photos) {
         newPhotos.add(await restorePhoto(path) ?? path);
       }
-      restoredWithPhotos.add(plant.copyWith(
-        imagePath: newCover,
-        photos: newPhotos,
-      ));
+      final restoredPlant = plant.copyWith(imagePath: newCover, photos: newPhotos);
+      if (trashIds.contains(plant.id)) {
+        restoredTrashWithPhotos.add(restoredPlant);
+      } else {
+        restoredWithPhotos.add(restoredPlant);
+      }
     }
     final history = <String, String>{};
     for (final entry in rawHistory.entries) {
@@ -267,6 +314,7 @@ class PlantStore extends ChangeNotifier {
       }
     }
     _plants..clear()..addAll(restoredWithPhotos);
+    _trash..clear()..addEntries(restoredTrashWithPhotos.map((plant) => MapEntry(plant.id, plant)));
     _deletedPlantIds..clear()..addAll(deleted);
     await _persist();
     notifyListeners();
@@ -279,5 +327,8 @@ class PlantStore extends ChangeNotifier {
       jsonEncode(_plants.map((plant) => plant.toJson()).toList()),
     );
     await _preferences!.setStringList(deletedStorageKey, _deletedPlantIds.toList()..sort());
+    await _preferences!.setString(trashStorageKey, jsonEncode(
+      _trash.map((id, plant) => MapEntry(id, plant.toJson())),
+    ));
   }
 }

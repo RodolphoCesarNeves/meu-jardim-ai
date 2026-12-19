@@ -4,7 +4,7 @@ Aplicativo Android desenvolvido em Flutter para cadastro, organização e acompa
 
 - **Plataforma:** Android (Flutter/Dart)
 - **Application ID:** `com.rodolpho.meujardimai`
-- **Versão declarada:** `0.5.0+5`
+- **Versão declarada:** `0.6.0+6`
 - **Persistência principal:** armazenamento local com `shared_preferences`
 - **Serviço de análise:** Cloudflare Worker
 - **Repositório:** https://github.com/RodolphoCesarNeves/meu-jardim-ai
@@ -209,12 +209,13 @@ A IA pode errar na identificação ou interpretação visual. Uma fotografia ina
 
 A área **Configurações → Backup e restauração** oferece exportação e importação manual de um arquivo JSON.
 
-O backup usa o formato `meu-jardim-ai-backup`, versão de esquema `1`, e inclui:
+O backup usa o formato `meu-jardim-ai-backup`, versão de esquema `3`, e inclui:
 
 - Plantas e respectivos dados serializados.
 - Fotografias locais existentes, incorporadas ao JSON como Base64 e restauradas no diretório privado do aplicativo.
 - Tarefas, datas e estados de conclusão.
-- IDs de plantas excluídas (*tombstones*).
+- Plantas removidas que ainda estão na lixeira, com seus dados, tarefas, diário e fotografias disponíveis.
+- IDs de exclusões permanentes (*tombstones*).
 - Histórico de análises de IA.
 - Preferências locais de perfil e notificações.
 
@@ -222,7 +223,7 @@ O backup usa o formato `meu-jardim-ai-backup`, versão de esquema `1`, e inclui:
 
 **Restauração:** o usuário seleciona um arquivo JSON, confirma a operação e o aplicativo valida o formato e a versão antes de substituir os dados locais incluídos no backup.
 
-**Fotografias no backup versão 2:** imagens existentes são incorporadas ao JSON e restauradas em novos caminhos privados no aparelho de destino. Para limitar uso de memória e tamanho do arquivo, cada imagem pode ter até 8 MB e o total de fotografias até 24 MB. Caminhos antigos sem arquivo correspondente são preservados como referência, mas não podem ser recuperados sem a imagem original. Backups versão 1 continuam aceitos; como não incorporavam imagens, seus caminhos continuam dependentes do dispositivo de origem. Faça uma exportação antes de restaurar, se precisar preservar o estado atual.
+**Fotografias no backup versão 2 e 3:** imagens existentes são incorporadas ao JSON e restauradas em novos caminhos privados no aparelho de destino. Para limitar uso de memória e tamanho do arquivo, cada imagem pode ter até 8 MB e o total de fotografias até 24 MB. Caminhos antigos sem arquivo correspondente são preservados como referência, mas não podem ser recuperados sem a imagem original. Backups versão 1 continuam aceitos; como não incorporavam imagens, seus caminhos continuam dependentes do dispositivo de origem. A versão 3 também preserva as plantas que estavam na lixeira, permitindo recuperá-las após a restauração. Faça uma exportação antes de restaurar, se precisar preservar o estado atual.
 
 Não há sincronização automática com Google Drive ou sincronização contínua entre dispositivos.
 
@@ -399,7 +400,7 @@ Os campos adicionados são opcionais no JSON, mantendo a leitura de cadastros e 
 
 ## Atualização: backup portátil com fotografias
 
-A versão 0.5.0+5 evolui o formato de backup para o esquema 2:
+A versão 0.5.0+5 evoluiu o formato de backup para o esquema 2:
 
 - Inclui no JSON os bytes das fotografias locais existentes, codificados em Base64.
 - Ao restaurar, grava as imagens no diretório privado do aplicativo e atualiza os caminhos nas plantas.
@@ -409,3 +410,14 @@ A versão 0.5.0+5 evolui o formato de backup para o esquema 2:
 - Limites de segurança: 8 MB por imagem e 24 MB de fotografias por backup.
 
 O compartilhamento com Google Drive continua manual, pelo seletor de compartilhamento do Android. A atualização automática do mesmo arquivo no Drive e a sincronização multi-dispositivo ainda não fazem parte desta versão.
+
+
+## Atualização: lixeira recuperável (0.6.0+6)
+
+- A exclusão de uma planta agora move o registro completo para uma lixeira local, preservando identificação, fotografias, tarefas e diário.
+- A planta pode ser restaurada, mantendo seu identificador e histórico.
+- A exclusão permanente remove o registro da lixeira e mantém apenas o identificador de exclusão (*tombstone*) para controle de sincronização futura.
+- O backup esquema 3 inclui plantas ativas e plantas na lixeira; fotografias disponíveis de ambas são incorporadas ao arquivo portátil.
+- Backups dos esquemas 1 e 2 continuam aceitos. Para eles, a lixeira inicia vazia porque os formatos anteriores não armazenavam os registros excluídos.
+
+A lixeira nesta etapa está disponível na camada de dados; a tela dedicada de gerenciamento e recuperação será integrada em uma etapa de interface subsequente.
