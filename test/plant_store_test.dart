@@ -206,6 +206,55 @@ void main() {
     expect(backup['photoAssets'], isEmpty);
   });
 
+  test('merge applies newer remote data and preserves local photos for data-only backup', () async {
+    final store = PlantStore();
+    await store.load();
+    await store.add(makePlant('merge-plant', 'Nome local').copyWith(
+      imagePath: '/private/jiboia.jpg',
+      photos: ['/private/jiboia-extra.jpg'],
+    ));
+    final remote = await store.createDataOnlyBackup();
+    final remotePlants = (remote['plants'] as List).cast<Map<String, dynamic>>();
+    remotePlants.firstWhere((item) => item['id'] == 'merge-plant')['name'] = 'Nome remoto mais novo';
+    remote['exportedAt'] = DateTime.now().add(const Duration(days: 1)).toUtc().toIso8601String();
+
+    final direction = await store.mergeBackup(remote);
+
+    final plant = store.plants.firstWhere((item) => item.id == 'merge-plant');
+    expect(direction, 'remote');
+    expect(plant.name, 'Nome remoto mais novo');
+    expect(plant.imagePath, '/private/jiboia.jpg');
+    expect(plant.photos, ['/private/jiboia-extra.jpg']);
+  });
+
+  test('merge keeps newer local data for writing to remote backup', () async {
+    final store = PlantStore();
+    await store.load();
+    await store.add(makePlant('local-newer', 'Nome atualizado no app'));
+    final remote = await store.createDataOnlyBackup();
+    remote['exportedAt'] = DateTime.now().subtract(const Duration(days: 1)).toUtc().toIso8601String();
+    (remote['plants'] as List).cast<Map<String, dynamic>>()
+        .firstWhere((item) => item['id'] == 'local-newer')['name'] = 'Nome antigo remoto';
+
+    final direction = await store.mergeBackup(remote);
+
+    expect(direction, 'local');
+    expect(store.plants.firstWhere((item) => item.id == 'local-newer').name, 'Nome atualizado no app');
+  });
+
+  test('imported backup timestamp becomes sync baseline rather than a new local edit', () async {
+    final store = PlantStore();
+    await store.load();
+    final backup = await store.createDataOnlyBackup();
+    final importedAt = DateTime(2026, 12, 10, 12);
+    backup['exportedAt'] = importedAt.toUtc().toIso8601String();
+
+    await store.restoreBackup(backup);
+    final prefs = await SharedPreferences.getInstance();
+
+    expect(prefs.getInt(PlantStore.lastLocalMutationKey), importedAt.millisecondsSinceEpoch);
+  });
+
   test('deleted plants are recoverable and remain recoverable after reload', () async {
     final store = PlantStore();
     await store.load();

@@ -93,28 +93,42 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       final preferences = await SharedPreferences.getInstance();
       final uri = preferences.getString(_syncUriKey);
       if (uri == null || uri.isEmpty) {
-        _message('Importe um arquivo JSON primeiro para vinculá-lo à sincronização.');
-        return;
-      }
-      final permissions = await Saf().persistedPermissions();
-      final hasWritePermission = permissions.any((permission) =>
-          permission.uri == uri && permission.write);
-      if (!hasWritePermission) {
-        await preferences.remove(_syncUriKey);
-        await preferences.remove(_syncNameKey);
-        if (mounted) setState(() => _syncFileName = null);
-        _message('O acesso ao arquivo não está mais disponível. Importe o backup novamente para conceder acesso.');
+        _message('Nenhum arquivo está vinculado. Importe um backup para selecionar o arquivo de sincronização.');
         return;
       }
 
-      final data = await ref.read(plantStoreProvider).createDataOnlyBackup();
-      final bytes = Uint8List.fromList(
-        utf8.encode(const JsonEncoder.withIndent('  ').convert(data)),
-      );
-      await SafStream().writeFileUriBytes(uri, bytes);
-      if (mounted) _message('Dados sincronizados em "${_syncFileName ?? 'backup.json'}". As fotografias não foram incluídas.');
+      // Não removemos a referência quando o provedor falha temporariamente.
+      // Tentamos ler o documento vinculado e só alteramos a referência em uma nova importação.
+      final remoteBytes = await Saf().readFileBytes(uri);
+      final decoded = jsonDecode(utf8.decode(remoteBytes));
+      if (decoded is! Map) {
+        throw const FormatException('O arquivo vinculado não contém um backup JSON válido.');
+      }
+      final remoteBackup = Map<String, dynamic>.from(decoded);
+      final store = ref.read(plantStoreProvider);
+      final direction = await store.mergeBackup(remoteBackup);
+
+      if (direction == 'local') {
+        final localData = await store.createDataOnlyBackup();
+        final timestamp = DateTime.now();
+        localData['exportedAt'] = timestamp.toUtc().toIso8601String();
+        final bytes = Uint8List.fromList(
+          utf8.encode(const JsonEncoder.withIndent('  ').convert(localData)),
+        );
+        await SafStream().writeFileUriBytes(uri, bytes);
+        await store.markBackupSynchronized(timestamp);
+        if (mounted) {
+          _message('Merge concluído: os dados mais recentes do aplicativo foram salvos no arquivo "${_syncFileName ?? 'backup.json'}".');
+        }
+      } else if (direction == 'remote') {
+        if (mounted) {
+          _message('Merge concluído: o arquivo estava mais atualizado e seus dados foram aplicados ao aplicativo. As fotos locais foram preservadas.');
+        }
+      } else {
+        if (mounted) _message('Os dados do aplicativo e do arquivo já estão sincronizados.');
+      }
     } catch (error) {
-      _message('Não foi possível sincronizar o arquivo. Verifique se ele ainda existe e se o Drive permite gravação: $error');
+      _message('Não foi possível sincronizar o arquivo vinculado. A referência foi mantida; verifique o acesso ao documento e tente novamente. Detalhes: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -173,9 +187,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         const Text('Importe um arquivo JSON para vinculá-lo à sincronização.', style: TextStyle(color: Colors.white70)),
       if (_busy) const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator())),
       const SizedBox(height: 12),
-      const Text('A importação substitui os dados locais. A sincronização atualiza o arquivo importado com os dados mais recentes do aplicativo, sem incluir fotografias. O acesso ao documento é concedido pelo seletor do Android e pode depender do provedor de armazenamento.', style: TextStyle(color: Colors.white70)),
+      const Text('A importação substitui os dados locais. A sincronização compara as datas de alteração local e remota e aplica os dados da versão mais recente. Quando o aplicativo estiver mais atualizado, grava os dados no arquivo vinculado; quando o arquivo estiver mais atualizado, importa os dados para o aplicativo. O acesso ao documento é concedido pelo seletor do Android e pode depender do provedor de armazenamento.', style: TextStyle(color: Colors.white70)),
       const SizedBox(height: 8),
-      const Text('A exportação compartilhada inclui fotografias disponíveis. A sincronização de dados não inclui imagens e não sincroniza automaticamente alterações entre dispositivos.', style: TextStyle(color: Colors.white70)),
+      const Text('A exportação compartilhada inclui fotografias disponíveis. A sincronização não envia fotografias. A referência ao arquivo permanece salva mesmo quando uma tentativa falha e só muda quando outro arquivo é importado.', style: TextStyle(color: Colors.white70)),
     ]),
   );
 }
