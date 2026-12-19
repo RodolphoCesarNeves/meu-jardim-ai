@@ -48,7 +48,8 @@ void main() {
 
     expect(store.trashedPlants, isEmpty);
     expect(store.plants.any((plant) => plant.id == 'trash-ui-plant'), isTrue);
-    expect(find.text('Orquídea'), findsNothing);
+    expect(find.text('Lixeira (0)'), findsOneWidget);
+    expect(find.text('Orquídea restaurada ao jardim.'), findsOneWidget);
   });
 
   testWidgets('permanent deletion requires confirmation', (tester) async {

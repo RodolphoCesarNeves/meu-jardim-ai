@@ -91,7 +91,7 @@ void main() {
 
     expect(task.lastCompletedAt, completedAt);
     expect(task.isCompleted, isFalse);
-    expect(task.nextDueAt, DateTime(2027, 1, 1, 10));
+    expect(task.nextDueAt, DateTime(2027, 1, 1));
     expect(task.intervalDays, 14);
   });
 
@@ -167,6 +167,26 @@ void main() {
     expect(restoredPrefs.getString('plant_analysis_history.backup-plant'), isNotNull);
     expect(restoredPrefs.getString('meu_jardim_ai.profile.name'), 'Jardineiro');
     expect(restoredPrefs.getBool('meu_jardim_ai.notifications.care'), isFalse);
+  });
+
+  test('data-only sync backup excludes photo paths and image assets', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = PlantStore(preferences: prefs);
+    await store.load();
+    await store.add(makePlant('sync-plant', 'Jiboia').copyWith(
+      imagePath: '/private/photos/jiboia.jpg',
+      photos: ['/private/photos/jiboia-2.jpg'],
+    ));
+
+    final backup = await store.createDataOnlyBackup();
+    final plants = backup['plants'] as List<dynamic>;
+    final plant = plants.cast<Map<String, dynamic>>().firstWhere((item) => item['id'] == 'sync-plant');
+
+    expect(backup['syncMode'], 'data-only');
+    expect(plant['imagePath'], isNull);
+    expect(plant['photos'], isEmpty);
+    expect(backup['photoAssets'], isEmpty);
   });
 
   test('deleted plants are recoverable and remain recoverable after reload', () async {

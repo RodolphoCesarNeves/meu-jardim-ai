@@ -211,6 +211,41 @@ class PlantStore extends ChangeNotifier {
     };
   }
 
+  Future<Map<String, Object?>> createDataOnlyBackup() async {
+    _preferences ??= await SharedPreferences.getInstance();
+    final histories = <String, Object?>{};
+    final appPreferences = <String, Object?>{};
+    for (final key in _preferences!.getKeys().where((key) =>
+        key.startsWith('meu_jardim_ai.profile.') ||
+        key.startsWith('meu_jardim_ai.notifications.'))) {
+      appPreferences[key] = _preferences!.get(key);
+    }
+    for (final key in _preferences!.getKeys().where((key) => key.startsWith(historyPrefix))) {
+      final raw = _preferences!.getString(key);
+      if (raw != null) histories[key] = jsonDecode(raw);
+    }
+
+    Map<String, Object?> withoutPhotos(Plant plant) {
+      final data = Map<String, Object?>.from(plant.toJson());
+      data['imagePath'] = null;
+      data['photos'] = <String>[];
+      return data;
+    }
+
+    return {
+      'format': 'meu-jardim-ai-backup',
+      'schemaVersion': 3,
+      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'syncMode': 'data-only',
+      'plants': _plants.map(withoutPhotos).toList(),
+      'deletedPlants': _trash.values.map(withoutPhotos).toList(),
+      'deletedPlantIds': _deletedPlantIds.toList()..sort(),
+      'analysisHistory': histories,
+      'appPreferences': appPreferences,
+      'photoAssets': <String, Object?>{},
+    };
+  }
+
   Future<void> restoreBackup(Map<String, dynamic> backup) async {
     final schemaVersion = backup['schemaVersion'];
     if (backup['format'] != 'meu-jardim-ai-backup' || (schemaVersion != 1 && schemaVersion != 2 && schemaVersion != 3)) {
