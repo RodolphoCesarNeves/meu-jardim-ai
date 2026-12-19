@@ -13,6 +13,9 @@ class PlantCareTask {
     this.notes = '',
     this.isCompleted = false,
     this.isRecurring = true,
+    this.category = 'Outro',
+    this.customDetails = '',
+    this.isPaused = false,
   }) : assert(intervalDays > 0);
 
   final String id;
@@ -25,10 +28,13 @@ class PlantCareTask {
   final String notes;
   final bool isCompleted;
   final bool isRecurring;
+  final String category;
+  final String customDetails;
+  final bool isPaused;
 
-  bool get isOverdue => !isCompleted && DateTime.now().isAfter(nextDueAt) && !_sameDay(DateTime.now(), nextDueAt);
+  bool get isOverdue => !isPaused && !isCompleted && DateTime.now().isAfter(nextDueAt) && !_sameDay(DateTime.now(), nextDueAt);
   int get overdueDays => isOverdue ? DateTime.now().difference(nextDueAt).inDays : 0;
-  bool get isDueToday => !isCompleted && _sameDay(DateTime.now(), nextDueAt);
+  bool get isDueToday => !isPaused && !isCompleted && _sameDay(DateTime.now(), nextDueAt);
 
   PlantCareTask complete([DateTime? completedAt]) {
     final completed = completedAt ?? DateTime.now();
@@ -37,6 +43,7 @@ class PlantCareTask {
       previousDueAt: nextDueAt,
       nextDueAt: isRecurring ? completed.add(Duration(days: intervalDays)) : nextDueAt,
       isCompleted: true,
+      isPaused: false,
     );
   }
 
@@ -47,42 +54,35 @@ class PlantCareTask {
     isCompleted: false,
   );
 
+  PlantCareTask pause() => copyWith(isPaused: true);
+  PlantCareTask resume() => copyWith(isPaused: false);
+  PlantCareTask postpone(Duration duration) => copyWith(nextDueAt: nextDueAt.add(duration), isPaused: false, isCompleted: false);
+
   PlantCareTask copyWith({
-    String? title,
-    int? intervalDays,
-    DateTime? nextDueAt,
-    DateTime? lastCompletedAt,
-    DateTime? previousDueAt,
-    DateTime? plannedStartAt,
-    String? notes,
-    bool? isCompleted,
-    bool? isRecurring,
-    bool clearLastCompletedAt = false,
-    bool clearPreviousDueAt = false,
+    String? title, int? intervalDays, DateTime? nextDueAt,
+    DateTime? lastCompletedAt, DateTime? previousDueAt, DateTime? plannedStartAt,
+    String? notes, bool? isCompleted, bool? isRecurring, String? category,
+    String? customDetails, bool? isPaused,
+    bool clearLastCompletedAt = false, bool clearPreviousDueAt = false,
   }) => PlantCareTask(
-    id: id,
-    title: title ?? this.title,
-    intervalDays: intervalDays ?? this.intervalDays,
+    id: id, title: title ?? this.title, intervalDays: intervalDays ?? this.intervalDays,
     nextDueAt: nextDueAt ?? this.nextDueAt,
     lastCompletedAt: clearLastCompletedAt ? null : lastCompletedAt ?? this.lastCompletedAt,
     previousDueAt: clearPreviousDueAt ? null : previousDueAt ?? this.previousDueAt,
     plannedStartAt: plannedStartAt ?? this.plannedStartAt,
-    notes: notes ?? this.notes,
-    isCompleted: isCompleted ?? this.isCompleted,
-    isRecurring: isRecurring ?? this.isRecurring,
+    notes: notes ?? this.notes, isCompleted: isCompleted ?? this.isCompleted,
+    isRecurring: isRecurring ?? this.isRecurring, category: category ?? this.category,
+    customDetails: customDetails ?? this.customDetails, isPaused: isPaused ?? this.isPaused,
   );
 
   Map<String, Object?> toJson() => {
-    'id': id,
-    'title': title,
-    'intervalDays': intervalDays,
+    'id': id, 'title': title, 'intervalDays': intervalDays,
     'nextDueAt': nextDueAt.toIso8601String(),
     'lastCompletedAt': lastCompletedAt?.toIso8601String(),
     'previousDueAt': previousDueAt?.toIso8601String(),
     'plannedStartAt': plannedStartAt?.toIso8601String(),
-    'notes': notes,
-    'isCompleted': isCompleted,
-    'isRecurring': isRecurring,
+    'notes': notes, 'isCompleted': isCompleted, 'isRecurring': isRecurring,
+    'category': category, 'customDetails': customDetails, 'isPaused': isPaused,
   };
 
   factory PlantCareTask.fromJson(Map<String, dynamic> json) => PlantCareTask(
@@ -96,6 +96,38 @@ class PlantCareTask {
     notes: json['notes'] as String? ?? '',
     isCompleted: json['isCompleted'] as bool? ?? false,
     isRecurring: json['isRecurring'] as bool? ?? true,
+    category: json['category'] as String? ?? 'Outro',
+    customDetails: json['customDetails'] as String? ?? '',
+    isPaused: json['isPaused'] as bool? ?? false,
+  );
+}
+
+class PlantDiaryEntry {
+  const PlantDiaryEntry({
+    required this.id, required this.title, required this.category,
+    required this.occurredAt, this.note = '',
+  });
+  final String id;
+  final String title;
+  final String category;
+  final DateTime occurredAt;
+  final String note;
+
+  PlantDiaryEntry copyWith({String? title, String? category, DateTime? occurredAt, String? note}) =>
+    PlantDiaryEntry(id: id, title: title ?? this.title, category: category ?? this.category,
+      occurredAt: occurredAt ?? this.occurredAt, note: note ?? this.note);
+
+  Map<String, Object?> toJson() => {
+    'id': id, 'title': title, 'category': category,
+    'occurredAt': occurredAt.toIso8601String(), 'note': note,
+  };
+
+  factory PlantDiaryEntry.fromJson(Map<String, dynamic> json) => PlantDiaryEntry(
+    id: json['id'] as String? ?? DateTime.now().microsecondsSinceEpoch.toString(),
+    title: json['title'] as String? ?? 'Cuidado registrado',
+    category: json['category'] as String? ?? 'Outro',
+    occurredAt: DateTime.tryParse(json['occurredAt'] as String? ?? '') ?? DateTime.now(),
+    note: json['note'] as String? ?? '',
   );
 }
 
@@ -103,22 +135,13 @@ bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month 
 
 class Plant {
   const Plant({
-    required this.id,
-    required this.name,
-    required this.scientificName,
-    required this.health,
-    required this.location,
-    required this.nextTask,
-    required this.overdueDays,
-    this.imagePath,
-    this.photos = const [],
-    this.careTasks = const [],
-    this.environment = PlantEnvironment.outdoor,
-    this.method = GrowingMethod.soil,
-    this.potSize = '',
-    this.potType = 'Cerâmica',
-    this.substrates = const [],
-    this.createdAt,
+    required this.id, required this.name, required this.scientificName,
+    required this.health, required this.location, required this.nextTask,
+    required this.overdueDays, this.imagePath, this.photos = const [],
+    this.careTasks = const [], this.diaryEntries = const [],
+    this.environment = PlantEnvironment.outdoor, this.method = GrowingMethod.soil,
+    this.potSize = '', this.potType = 'Cerâmica', this.substrates = const [],
+    this.createdAt, this.archivedAt,
   }) : assert(health >= 0 && health <= 100), assert(overdueDays >= 0);
 
   final String id;
@@ -131,33 +154,37 @@ class Plant {
   final String? imagePath;
   final List<String> photos;
   final List<PlantCareTask> careTasks;
+  final List<PlantDiaryEntry> diaryEntries;
   final PlantEnvironment environment;
   final GrowingMethod method;
   final String potSize;
   final String potType;
   final List<String> substrates;
   final DateTime? createdAt;
+  final DateTime? archivedAt;
+  bool get isArchived => archivedAt != null;
 
   List<String> get allPhotos => List.unmodifiable(<String>{
-    if (imagePath != null && imagePath!.isNotEmpty) imagePath!,
-    ...photos,
+    if (imagePath != null && imagePath!.isNotEmpty) imagePath!, ...photos,
   }.toList());
 
   Plant copyWith({
     String? name, String? scientificName, int? health, String? location,
     String? nextTask, int? overdueDays, String? imagePath, List<String>? photos,
-    List<PlantCareTask>? careTasks, PlantEnvironment? environment,
-    GrowingMethod? method, String? potSize, String? potType,
-    List<String>? substrates, DateTime? createdAt,
+    List<PlantCareTask>? careTasks, List<PlantDiaryEntry>? diaryEntries,
+    PlantEnvironment? environment, GrowingMethod? method, String? potSize,
+    String? potType, List<String>? substrates, DateTime? createdAt,
+    DateTime? archivedAt, bool clearArchivedAt = false,
   }) => Plant(
     id: id, name: name ?? this.name, scientificName: scientificName ?? this.scientificName,
     health: health ?? this.health, location: location ?? this.location,
     nextTask: nextTask ?? this.nextTask, overdueDays: overdueDays ?? this.overdueDays,
     imagePath: imagePath ?? this.imagePath, photos: photos ?? this.photos,
-    careTasks: careTasks ?? this.careTasks, environment: environment ?? this.environment,
-    method: method ?? this.method, potSize: potSize ?? this.potSize,
-    potType: potType ?? this.potType, substrates: substrates ?? this.substrates,
-    createdAt: createdAt ?? this.createdAt,
+    careTasks: careTasks ?? this.careTasks, diaryEntries: diaryEntries ?? this.diaryEntries,
+    environment: environment ?? this.environment, method: method ?? this.method,
+    potSize: potSize ?? this.potSize, potType: potType ?? this.potType,
+    substrates: substrates ?? this.substrates, createdAt: createdAt ?? this.createdAt,
+    archivedAt: clearArchivedAt ? null : archivedAt ?? this.archivedAt,
   );
 
   Map<String, Object?> toJson() => {
@@ -165,9 +192,10 @@ class Plant {
     'location': location, 'nextTask': nextTask, 'overdueDays': overdueDays,
     'imagePath': imagePath, 'photos': photos,
     'careTasks': careTasks.map((task) => task.toJson()).toList(),
+    'diaryEntries': diaryEntries.map((entry) => entry.toJson()).toList(),
     'environment': environment.name, 'method': method.name,
     'potSize': potSize, 'potType': potType, 'substrates': substrates,
-    'createdAt': createdAt?.toIso8601String(),
+    'createdAt': createdAt?.toIso8601String(), 'archivedAt': archivedAt?.toIso8601String(),
   };
 
   factory Plant.fromJson(Map<String, dynamic> json) => Plant(
@@ -179,12 +207,13 @@ class Plant {
     overdueDays: ((json['overdueDays'] as num?)?.toInt() ?? 0).clamp(0, 36500),
     imagePath: json['imagePath'] as String?,
     photos: (json['photos'] as List<dynamic>?)?.whereType<String>().toList() ?? const [],
-    careTasks: (json['careTasks'] as List<dynamic>?)
-        ?.whereType<Map<String, dynamic>>().map(PlantCareTask.fromJson).toList() ?? const [],
+    careTasks: (json['careTasks'] as List<dynamic>?)?.whereType<Map<String, dynamic>>().map(PlantCareTask.fromJson).toList() ?? const [],
+    diaryEntries: (json['diaryEntries'] as List<dynamic>?)?.whereType<Map<String, dynamic>>().map(PlantDiaryEntry.fromJson).toList() ?? const [],
     environment: PlantEnvironment.values.firstWhere((v) => v.name == json['environment'], orElse: () => PlantEnvironment.outdoor),
     method: GrowingMethod.values.firstWhere((v) => v.name == json['method'], orElse: () => GrowingMethod.soil),
     potSize: json['potSize'] as String? ?? '', potType: json['potType'] as String? ?? 'Cerâmica',
     substrates: (json['substrates'] as List<dynamic>?)?.whereType<String>().toList() ?? const [],
     createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+    archivedAt: DateTime.tryParse(json['archivedAt'] as String? ?? ''),
   );
 }
