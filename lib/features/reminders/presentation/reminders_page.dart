@@ -15,7 +15,7 @@ class RemindersPage extends ConsumerWidget {
     final plants = ref.watch(plantStoreProvider).plants;
     final entries = <({Plant plant, PlantCareTask task})>[
       for (final plant in plants)
-        for (final task in plant.careTasks) (plant: plant, task: task),
+        for (final task in plant.careTasks.where((task) => !task.isCompleted && !task.isPaused)) (plant: plant, task: task),
     ]..sort((a, b) => a.task.nextDueAt.compareTo(b.task.nextDueAt));
     final overdue = entries.where((entry) => entry.task.isOverdue).length;
     final dueSoon = entries.where((entry) => !entry.task.isCompleted && !entry.task.isOverdue &&
@@ -43,8 +43,8 @@ class RemindersPage extends ConsumerWidget {
           return Card(
             color: late ? const Color(0xFF3F2222) : null,
             child: ListTile(
-              leading: Icon(task.isCompleted ? Icons.check_circle : late ? Icons.warning_amber : Icons.eco, color: task.isCompleted ? AppColors.emerald : late ? AppColors.danger : AppColors.emerald),
-              title: Text(task.title, style: TextStyle(decoration: task.isCompleted ? TextDecoration.lineThrough : null)),
+              leading: Icon(late ? Icons.warning_amber : task.category == 'Rega' ? Icons.water_drop : task.category == 'Adubação' ? Icons.science : task.category == 'Inspeção' ? Icons.search : Icons.eco, color: late ? AppColors.danger : task.category == 'Rega' ? Colors.lightBlue : task.category == 'Adubação' ? Colors.orange : AppColors.emerald),
+              title: Text(task.title),
               subtitle: Text('${entry.plant.name} • a cada ${task.intervalDays} dias\n'
                 '${task.isCompleted ? 'Concluído em ${task.lastCompletedAt == null ? 'data não informada' : _date(task.lastCompletedAt!)}' : late ? 'Atrasado há ${task.overdueDays} dias' : dueToday ? 'Vence hoje' : 'Próxima aplicação: ${_date(task.nextDueAt)}'}'),
               isThreeLine: true,
