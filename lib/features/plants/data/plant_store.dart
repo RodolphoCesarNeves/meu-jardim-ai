@@ -64,6 +64,7 @@ class PlantStore extends ChangeNotifier {
     notifyListeners();
   }
 
+
   Future<void> archive(String id) async {
     final index = _plants.indexWhere((item) => item.id == id);
     if (index < 0) throw StateError('Planta não encontrada.');
@@ -83,111 +84,37 @@ class PlantStore extends ChangeNotifier {
   Future<Plant> splitPlant(String id, {String? newName}) async {
     final original = _plants.firstWhere((item) => item.id == id,
       orElse: () => throw StateError('Planta não encontrada.'));
-    final baseName = original.name.replaceFirst(RegExp(r'\\s+2
-    _plants.removeWhere((item) => item.id == id);
-    _deletedPlantIds.add(id);
-    await _persist();
-    notifyListeners();
-  }
-
-  Future<Map<String, Object?>> createBackup() async {
-    _preferences ??= await SharedPreferences.getInstance();
-    final histories = <String, Object?>{};
-    final appPreferences = <String, Object?>{};
-    for (final key in _preferences!.getKeys().where((key) => key.startsWith('meu_jardim_ai.profile.') || key.startsWith('meu_jardim_ai.notifications.'))) {
-      appPreferences[key] = _preferences!.get(key);
-    }
-    for (final key in _preferences!.getKeys().where((key) => key.startsWith(historyPrefix))) {
-      final raw = _preferences!.getString(key);
-      if (raw != null) histories[key] = jsonDecode(raw);
-    }
-    return {
-      'format': 'meu-jardim-ai-backup',
-      'schemaVersion': 1,
-      'exportedAt': DateTime.now().toUtc().toIso8601String(),
-      'plants': _plants.map((plant) => plant.toJson()).toList(),
-      'deletedPlantIds': _deletedPlantIds.toList()..sort(),
-      'analysisHistory': histories,
-      'appPreferences': appPreferences,
-    };
-  }
-
-  Future<void> restoreBackup(Map<String, dynamic> backup) async {
-    if (backup['format'] != 'meu-jardim-ai-backup' || backup['schemaVersion'] != 1) {
-      throw const FormatException('Arquivo de backup incompatível ou versão não suportada.');
-    }
-    final rawPlants = backup['plants'];
-    final rawDeleted = backup['deletedPlantIds'];
-    final rawHistory = backup['analysisHistory'];
-    final rawAppPreferences = backup['appPreferences'] ?? <String, dynamic>{};
-    if (rawPlants is! List || rawDeleted is! List || rawHistory is! Map || rawAppPreferences is! Map) {
-      throw const FormatException('O backup está incompleto ou possui estrutura inválida.');
-    }
-    final restoredPlants = rawPlants.map((item) {
-      if (item is! Map) throw const FormatException('Registro de planta inválido.');
-      return Plant.fromJson(Map<String, dynamic>.from(item));
-    }).toList();
-    final ids = restoredPlants.map((plant) => plant.id).toSet();
-    if (ids.length != restoredPlants.length) {
-      throw const FormatException('O backup contém identificadores de plantas duplicados.');
-    }
-    final deleted = rawDeleted.map((id) => id.toString()).toSet();
-    final history = <String, String>{};
-    for (final entry in rawHistory.entries) {
-      final key = entry.key.toString();
-      if (!key.startsWith(historyPrefix)) {
-        throw const FormatException('O backup contém uma chave de histórico inválida.');
-      }
-      history[key] = jsonEncode(entry.value);
-    }
-
-    _preferences ??= await SharedPreferences.getInstance();
-    for (final key in _preferences!.getKeys().where((key) => key.startsWith(historyPrefix)).toList()) {
-      await _preferences!.remove(key);
-    }
-    for (final entry in history.entries) {
-      await _preferences!.setString(entry.key, entry.value);
-    }
-    for (final key in _preferences!.getKeys().where((key) => key.startsWith('meu_jardim_ai.profile.') || key.startsWith('meu_jardim_ai.notifications.')).toList()) {
-      await _preferences!.remove(key);
-    }
-    for (final entry in rawAppPreferences.entries) {
-      final key = entry.key.toString();
-      if (key.startsWith('meu_jardim_ai.profile.') || key.startsWith('meu_jardim_ai.notifications.')) {
-        final value = entry.value;
-        if (value is String) await _preferences!.setString(key, value);
-        if (value is bool) await _preferences!.setBool(key, value);
-      }
-    }
-    _plants..clear()..addAll(restoredPlants);
-    _deletedPlantIds..clear()..addAll(deleted);
-    await _persist();
-    notifyListeners();
-  }
-
-  Future<void> _persist() async {
-    _preferences ??= await SharedPreferences.getInstance();
-    await _preferences!.setString(
-      storageKey,
-      jsonEncode(_plants.map((plant) => plant.toJson()).toList()),
-    );
-    await _preferences!.setStringList(deletedStorageKey, _deletedPlantIds.toList()..sort());
-  }
-}
-), '');
-    final copy = original.copyWith(name: newName?.trim().isNotEmpty == true ? newName!.trim() : '$baseName 2');
+    final baseName = original.name.endsWith(' 2')
+        ? original.name.substring(0, original.name.length - 2)
+        : original.name;
+    final copyName = newName != null && newName.trim().isNotEmpty
+        ? newName.trim()
+        : '$baseName 2';
+    final now = DateTime.now();
     final duplicate = Plant(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
-      name: copy.name, scientificName: copy.scientificName, health: copy.health,
-      location: copy.location, nextTask: copy.nextTask, overdueDays: copy.overdueDays,
-      imagePath: copy.imagePath, photos: copy.photos,
-      careTasks: copy.careTasks.map((task) => task.copyWith()).toList(),
-      diaryEntries: copy.diaryEntries.map((entry) => PlantDiaryEntry(
-        id: DateTime.now().microsecondsSinceEpoch.toString() + entry.id,
-        title: entry.title, category: entry.category, occurredAt: entry.occurredAt, note: entry.note,
+      id: now.microsecondsSinceEpoch.toString(),
+      name: copyName,
+      scientificName: original.scientificName,
+      health: original.health,
+      location: original.location,
+      nextTask: original.nextTask,
+      overdueDays: original.overdueDays,
+      imagePath: original.imagePath,
+      photos: original.photos,
+      careTasks: original.careTasks.map((task) => task.copyWith()).toList(),
+      diaryEntries: original.diaryEntries.map((entry) => PlantDiaryEntry(
+        id: '\u0024{now.microsecondsSinceEpoch}_\u0024{entry.id}',
+        title: entry.title,
+        category: entry.category,
+        occurredAt: entry.occurredAt,
+        note: entry.note,
       )).toList(),
-      environment: copy.environment, method: copy.method, potSize: copy.potSize,
-      potType: copy.potType, substrates: copy.substrates, createdAt: DateTime.now(),
+      environment: original.environment,
+      method: original.method,
+      potSize: original.potSize,
+      potType: original.potType,
+      substrates: original.substrates,
+      createdAt: now,
     );
     await add(duplicate);
     return duplicate;
