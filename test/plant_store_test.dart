@@ -145,6 +145,7 @@ void main() {
     final store = PlantStore();
     await store.load();
     await store.add(makePlant('backup-plant', 'Costela-de-adão'));
+    await store.add(makePlant('deleted-plant-id', 'Planta removida'));
     await store.remove('deleted-plant-id');
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('plant_analysis_history.backup-plant', '[{"commonName":"Costela","healthScore":90}]');
