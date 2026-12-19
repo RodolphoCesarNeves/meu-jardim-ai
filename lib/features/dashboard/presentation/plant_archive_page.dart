@@ -1,9 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../plants/data/plant_providers.dart';
-import '../../plants/domain/plant.dart';
 import 'plant_detail_page.dart';
 
 class PlantArchivePage extends ConsumerWidget {
