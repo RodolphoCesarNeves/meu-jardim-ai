@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/plant.dart';
 import 'demo_plants.dart';
+import 'plant_photo_storage.dart';
 
 class PlantStore extends ChangeNotifier {
   PlantStore({SharedPreferences? preferences}) : _preferences = preferences;
@@ -138,26 +140,51 @@ class PlantStore extends ChangeNotifier {
       final raw = _preferences!.getString(key);
       if (raw != null) histories[key] = jsonDecode(raw);
     }
+    const maxPhotoBytes = 8 * 1024 * 1024;
+    const maxTotalPhotoBytes = 24 * 1024 * 1024;
+    var totalPhotoBytes = 0;
+    final photoAssets = <String, Object?>{};
+    for (final plant in _plants) {
+      for (final photoPath in plant.allPhotos) {
+        if (photoAssets.containsKey(photoPath)) continue;
+        final photoFile = File(photoPath);
+        if (!await photoFile.exists()) continue;
+        final length = await photoFile.length();
+        if (length > maxPhotoBytes || totalPhotoBytes + length > maxTotalPhotoBytes) {
+          throw StateError('O backup excede o limite de fotografias. Cada imagem deve ter até 8 MB e o total até 24 MB.');
+        }
+        final extension = photoPath.contains('.') ? photoPath.split('.').last.toLowerCase() : 'jpg';
+        final bytes = await photoFile.readAsBytes();
+        totalPhotoBytes += bytes.length;
+        photoAssets[photoPath] = {
+          'extension': extension,
+          'bytesBase64': base64Encode(bytes),
+        };
+      }
+    }
     return {
       'format': 'meu-jardim-ai-backup',
-      'schemaVersion': 1,
+      'schemaVersion': 2,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'plants': _plants.map((plant) => plant.toJson()).toList(),
       'deletedPlantIds': _deletedPlantIds.toList()..sort(),
       'analysisHistory': histories,
       'appPreferences': appPreferences,
+      'photoAssets': photoAssets,
     };
   }
 
   Future<void> restoreBackup(Map<String, dynamic> backup) async {
-    if (backup['format'] != 'meu-jardim-ai-backup' || backup['schemaVersion'] != 1) {
+    final schemaVersion = backup['schemaVersion'];
+    if (backup['format'] != 'meu-jardim-ai-backup' || (schemaVersion != 1 && schemaVersion != 2)) {
       throw const FormatException('Arquivo de backup incompatível ou versão não suportada.');
     }
     final rawPlants = backup['plants'];
     final rawDeleted = backup['deletedPlantIds'];
     final rawHistory = backup['analysisHistory'];
     final rawAppPreferences = backup['appPreferences'] ?? <String, dynamic>{};
-    if (rawPlants is! List || rawDeleted is! List || rawHistory is! Map || rawAppPreferences is! Map) {
+    final rawPhotoAssets = backup['photoAssets'] ?? <String, dynamic>{};
+    if (rawPlants is! List || rawDeleted is! List || rawHistory is! Map || rawAppPreferences is! Map || rawPhotoAssets is! Map) {
       throw const FormatException('O backup está incompleto ou possui estrutura inválida.');
     }
     final restoredPlants = rawPlants.map((item) {
@@ -169,6 +196,49 @@ class PlantStore extends ChangeNotifier {
       throw const FormatException('O backup contém identificadores de plantas duplicados.');
     }
     final deleted = rawDeleted.map((id) => id.toString()).toSet();
+    final photoAssets = <String, ({List<int> bytes, String extension})>{};
+    for (final entry in rawPhotoAssets.entries) {
+      if (entry.value is! Map) {
+        throw const FormatException('Metadados de fotografia inválidos no backup.');
+      }
+      final asset = Map<String, dynamic>.from(entry.value as Map);
+      final encoded = asset['bytesBase64'];
+      if (encoded is! String || encoded.isEmpty) {
+        throw const FormatException('Arquivo de fotografia inválido no backup.');
+      }
+      try {
+        photoAssets[entry.key.toString()] = (
+          bytes: base64Decode(encoded),
+          extension: asset['extension'] as String? ?? 'jpg',
+        );
+      } on FormatException {
+        throw const FormatException('Uma fotografia do backup está corrompida.');
+      }
+    }
+    final restoredWithPhotos = <Plant>[];
+    final restoredPhotoPaths = <String, String>{};
+    final photoStorage = PlantPhotoStorage();
+    for (final plant in restoredPlants) {
+      Future<String?> restorePhoto(String? path) async {
+        if (path == null || path.isEmpty) return path;
+        final existing = restoredPhotoPaths[path];
+        if (existing != null) return existing;
+        final asset = photoAssets[path];
+        if (asset == null) return path;
+        final restoredPath = await photoStorage.persistBytes(asset.bytes, plant.id, extension: asset.extension);
+        restoredPhotoPaths[path] = restoredPath;
+        return restoredPath;
+      }
+      final newCover = await restorePhoto(plant.imagePath);
+      final newPhotos = <String>[];
+      for (final path in plant.photos) {
+        newPhotos.add(await restorePhoto(path) ?? path);
+      }
+      restoredWithPhotos.add(plant.copyWith(
+        imagePath: newCover,
+        photos: newPhotos,
+      ));
+    }
     final history = <String, String>{};
     for (final entry in rawHistory.entries) {
       final key = entry.key.toString();
@@ -196,7 +266,7 @@ class PlantStore extends ChangeNotifier {
         if (value is bool) await _preferences!.setBool(key, value);
       }
     }
-    _plants..clear()..addAll(restoredPlants);
+    _plants..clear()..addAll(restoredWithPhotos);
     _deletedPlantIds..clear()..addAll(deleted);
     await _persist();
     notifyListeners();

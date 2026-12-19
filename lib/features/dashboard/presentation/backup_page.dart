@@ -81,7 +81,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           SizedBox(height: 8),
           Text('Seus dados em um arquivo JSON', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           SizedBox(height: 6),
-          Text('O backup inclui plantas, fotos por caminho local, cronogramas, relatórios e histórico de exclusões. Guarde o arquivo em um local seguro, como Google Drive.'),
+          Text('O backup inclui plantas, fotografias existentes, cronogramas, relatórios e histórico de exclusões em um arquivo portátil. Guarde-o em um local seguro, como Google Drive.'),
         ]),
       )),
       const SizedBox(height: 12),
@@ -89,9 +89,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       OutlinedButton.icon(onPressed: _busy ? null : _import, icon: const Icon(Icons.restore), label: const Text('Importar / restaurar backup')),
       if (_busy) const Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator())),
       const SizedBox(height: 12),
-      const Text('A importação substitui os dados locais. Caminhos de fotos pertencentes a outro aparelho podem não existir no dispositivo de destino; nesse caso, será necessário adicionar novamente essas imagens.', style: TextStyle(color: Colors.white70)),
+      const Text('A importação substitui os dados locais. As fotografias disponíveis são incorporadas ao JSON e restauradas no armazenamento privado do aparelho. Fotos antigas cujos arquivos já não existam no dispositivo de origem não podem ser recuperadas.', style: TextStyle(color: Colors.white70)),
       const SizedBox(height: 8),
-      const Text('Esta versão gera e compartilha o arquivo para que você o salve no Drive. Sincronização automática com uma conta Google ainda não está habilitada.', style: TextStyle(color: Colors.white70)),
+      const Text('O compartilhamento permite salvar o arquivo no Google Drive manualmente. A sincronização automática com uma conta Google ainda não está habilitada.', style: TextStyle(color: Colors.white70)),
     ]),
   );
 }
