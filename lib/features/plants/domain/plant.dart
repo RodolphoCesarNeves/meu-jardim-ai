@@ -26,23 +26,32 @@ class PlantCareTask {
   final DateTime? previousDueAt;
   final DateTime? plannedStartAt;
   final String notes;
-  final bool isCompleted;
+  final bool _isCompleted;
+  bool get isCompleted => isRecurring && lastCompletedAt != null
+      ? _sameDay(DateTime.now(), lastCompletedAt!)
+      : _isCompleted;
   final bool isRecurring;
   final String category;
   final String customDetails;
   final bool isPaused;
 
-  bool get isOverdue => !isPaused && !isCompleted && DateTime.now().isAfter(nextDueAt) && !_sameDay(DateTime.now(), nextDueAt);
-  int get overdueDays => isOverdue ? DateTime.now().difference(nextDueAt).inDays : 0;
-  bool get isDueToday => !isPaused && !isCompleted && _sameDay(DateTime.now(), nextDueAt);
+  bool get isOverdue => !isPaused && !isCompleted &&
+      _calendarDay(DateTime.now()).isAfter(_calendarDay(nextDueAt));
+  int get overdueDays => isOverdue
+      ? _calendarDay(DateTime.now()).difference(_calendarDay(nextDueAt)).inDays
+      : 0;
+  bool get isDueToday => !isPaused && !isCompleted &&
+      _sameDay(DateTime.now(), nextDueAt);
 
   PlantCareTask complete([DateTime? completedAt]) {
     final completed = completedAt ?? DateTime.now();
     return copyWith(
       lastCompletedAt: completed,
       previousDueAt: nextDueAt,
-      nextDueAt: isRecurring ? completed.add(Duration(days: intervalDays)) : nextDueAt,
-      isCompleted: !isRecurring,
+      nextDueAt: isRecurring
+          ? _calendarDay(completed).add(Duration(days: intervalDays))
+          : nextDueAt,
+      isCompleted: true,
       isPaused: false,
     );
   }
@@ -81,7 +90,7 @@ class PlantCareTask {
     'lastCompletedAt': lastCompletedAt?.toIso8601String(),
     'previousDueAt': previousDueAt?.toIso8601String(),
     'plannedStartAt': plannedStartAt?.toIso8601String(),
-    'notes': notes, 'isCompleted': isCompleted, 'isRecurring': isRecurring,
+    'notes': notes, 'isCompleted': _isCompleted, 'isRecurring': isRecurring,
     'category': category, 'customDetails': customDetails, 'isPaused': isPaused,
   };
 
@@ -130,6 +139,8 @@ class PlantDiaryEntry {
     note: json['note'] as String? ?? '',
   );
 }
+
+DateTime _calendarDay(DateTime value) => DateTime(value.year, value.month, value.day);
 
 bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
