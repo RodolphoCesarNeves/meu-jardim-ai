@@ -394,7 +394,6 @@ class PlantStore extends ChangeNotifier {
     }
     _preferences ??= await SharedPreferences.getInstance();
     final localMillis = _preferences!.getInt(lastLocalMutationKey) ?? 0;
-    final localChangedAt = DateTime.fromMillisecondsSinceEpoch(localMillis);
     if (remoteExportedAt.millisecondsSinceEpoch > localMillis) {
       await restoreBackup(remoteBackup, preserveLocalPhotos: true);
       return 'remote';
