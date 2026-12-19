@@ -69,7 +69,7 @@ class PlantDetailPage extends ConsumerWidget {
     ));
     if (accepted == true) {
       final days = int.tryParse(interval.text.trim());
-      if (title.text.trim().isEmpty || days == null || days < 1 || days > 3650) {
+      if ((title.text.trim().isEmpty && category == 'Outro' && details.text.trim().isEmpty) || days == null || days < 1 || days > 3650) {
         if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe um cuidado e uma frequência entre 1 e 3650 dias.')));
       } else {
         final task = PlantCareTask(
@@ -313,7 +313,7 @@ class _PlantDiaryPage extends StatelessWidget {
 
 IconData _diaryIcon(String category) => switch (category) {
   'Rega' => Icons.water_drop, 'Adubação' => Icons.science, 'Poda' => Icons.content_cut,
-  'Inspeção' => Icons.search, 'Pulverização' => Icons.spray, 'Limpeza das folhas' => Icons.cleaning_services,
+  'Inspeção' => Icons.search, 'Pulverização' => Icons.opacity, 'Limpeza das folhas' => Icons.cleaning_services,
   'Rotação do vaso' => Icons.rotate_right, _ => Icons.eco,
 };
 Color _diaryColor(String category) => switch (category) {
