@@ -331,12 +331,20 @@ class _PlantDiaryPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entries = [...plant.diaryEntries]..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+    final current = ref.watch(plantStoreProvider).plants.firstWhere((item) => item.id == plant.id, orElse: () => plant);
+    final entries = [...current.diaryEntries]..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
     return Scaffold(appBar: AppBar(title: const Text('Diário da planta')), body: ListView(
       padding: const EdgeInsets.all(16),
       children: entries.map((entry) => Card(child: ListTile(
         leading: Icon(_diaryIcon(entry.category), color: _diaryColor(entry.category)),
-        title: Text(entry.title), subtitle: Text('${entry.category} • ${entry.occurredAt.toLocal()}\n${entry.note}'),
+        title: Text(entry.title), subtitle: Text('${entry.category} • ${_date(entry.occurredAt)}\n${entry.note}'),
+        trailing: PopupMenuButton<String>(
+          onSelected: (action) => action == 'edit' ? _editEntry(context, ref, current, entry) : _deleteEntry(context, ref, current, entry),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'edit', child: Text('Editar data / nota')),
+            PopupMenuItem(value: 'delete', child: Text('Excluir registro')),
+          ],
+        ),
       ))).toList(),
     ));
   }
