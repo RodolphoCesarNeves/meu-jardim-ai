@@ -17,7 +17,7 @@ class PlantArchivePage extends ConsumerWidget {
     final archived = store.plants.where((plant) => plant.isArchived).toList()
       ..sort((a, b) => (b.archivedAt ?? DateTime(2000)).compareTo(a.archivedAt ?? DateTime(2000)));
     final trashed = store.trashedPlants.toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      ..sort((a, b) => (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000)));
 
     return DefaultTabController(
       length: 2,
