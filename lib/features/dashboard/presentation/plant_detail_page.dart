@@ -283,7 +283,7 @@ class PlantDetailPage extends ConsumerWidget {
                         ref.read(plantStoreProvider).update(current.copyWith(careTasks: updated));
                       }
                       if (action.startsWith('snooze')) {
-                        final days = int.parse(action.substring(5));
+                        final days = int.parse(action.substring('snooze'.length));
                         final updated = current.careTasks.map((item) => item.id != task.id ? item : item.postpone(Duration(days: days))).toList();
                         ref.read(plantStoreProvider).update(current.copyWith(careTasks: updated));
                       }
