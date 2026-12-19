@@ -152,7 +152,8 @@ void main() {
     await prefs.setBool('meu_jardim_ai.notifications.care', false);
 
     final backup = await store.createBackup();
-    expect(backup['schemaVersion'], 1);
+    expect(backup['schemaVersion'], 2);
+    expect(backup['photoAssets'], isA<Map>());
     expect(backup['deletedPlantIds'], contains('deleted-plant-id'));
 
     SharedPreferences.setMockInitialValues({});
@@ -230,6 +231,43 @@ void main() {
     expect(copy.name, 'Gravetinho 2');
     expect(copy.id, isNot(plant.id));
     expect(store.plants.where((item) => item.name.startsWith('Gravetinho')), hasLength(2));
+  });
+
+
+  test('version 1 backups remain restorable after portable backup schema upgrade', () async {
+    final store = PlantStore();
+    await store.load();
+    await store.restoreBackup({
+      'format': 'meu-jardim-ai-backup',
+      'schemaVersion': 1,
+      'plants': [makePlant('legacy-backup', 'Samambaia').toJson()],
+      'deletedPlantIds': <String>[],
+      'analysisHistory': <String, dynamic>{},
+      'appPreferences': <String, dynamic>{},
+    });
+    expect(store.plants.single.id, 'legacy-backup');
+  });
+
+  test('corrupt embedded photo data is rejected before replacing current plants', () async {
+    final store = PlantStore();
+    await store.load();
+    await store.add(makePlant('keep-current', 'Jiboia'));
+    final before = store.plants.map((plant) => plant.id).toList();
+    expect(
+      store.restoreBackup({
+        'format': 'meu-jardim-ai-backup',
+        'schemaVersion': 2,
+        'plants': [makePlant('replacement', 'Samambaia').toJson()],
+        'deletedPlantIds': <String>[],
+        'analysisHistory': <String, dynamic>{},
+        'appPreferences': <String, dynamic>{},
+        'photoAssets': {
+          '/old/photo.jpg': {'extension': 'jpg', 'bytesBase64': 'not-base64!'},
+        },
+      }),
+      throwsFormatException,
+    );
+    expect(store.plants.map((plant) => plant.id).toList(), before);
   });
 
 }
