@@ -39,7 +39,7 @@ class SettingsPage extends StatelessWidget {
         onTap: () => showAboutDialog(
           context: context,
           applicationName: 'Meu Jardim AI',
-          applicationVersion: '0.4.0+4',
+          applicationVersion: '0.6.0+6',
           applicationLegalese: 'Organização e acompanhamento do cuidado com plantas. Os diagnósticos por IA são orientativos e não substituem a avaliação de um profissional especializado.',
         ),
       ),
