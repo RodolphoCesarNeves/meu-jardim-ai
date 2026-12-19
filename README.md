@@ -225,7 +225,7 @@ O backup usa o formato `meu-jardim-ai-backup`, versão de esquema `3`, e inclui:
 
 **Fotografias no backup versão 2 e 3:** imagens existentes são incorporadas ao JSON e restauradas em novos caminhos privados no aparelho de destino. Para limitar uso de memória e tamanho do arquivo, cada imagem pode ter até 8 MB e o total de fotografias até 24 MB. Caminhos antigos sem arquivo correspondente são preservados como referência, mas não podem ser recuperados sem a imagem original. Backups versão 1 continuam aceitos; como não incorporavam imagens, seus caminhos continuam dependentes do dispositivo de origem. A versão 3 também preserva as plantas que estavam na lixeira, permitindo recuperá-las após a restauração. Faça uma exportação antes de restaurar, se precisar preservar o estado atual.
 
-A tela de backup permite vincular um documento JSON importado por meio do seletor de documentos Android e usar **Sincronizar dados** para atualizar esse mesmo documento com os dados locais mais recentes, sem incluir fotografias. O acesso depende da permissão persistente concedida pelo provedor de armazenamento; se o documento for movido, removido ou perder a permissão, será necessário importá-lo novamente. Essa ação atualiza o arquivo selecionado, mas não faz sincronização bidirecional nem mescla alterações feitas em outro dispositivo.
+A tela de backup permite vincular um documento JSON importado por meio do seletor de documentos Android e usar **Sincronizar dados** para atualizar esse mesmo documento com os dados locais mais recentes, sem incluir fotografias. O acesso depende da permissão persistente concedida pelo provedor de armazenamento. A referência ao documento permanece salva quando uma tentativa falha; o aplicativo não a remove automaticamente. Se o documento for movido, removido ou o provedor revogar o acesso, a sincronização informa o erro e mantém a referência para nova tentativa. Ao importar outro documento, a referência passa a apontar para o novo arquivo.
 
 ## 5. Perfil e notificações
 
@@ -432,7 +432,7 @@ A área **Plantas → Arquivo e lixeira** apresenta as plantas arquivadas e remo
 - O cuidado recorrente permanece marcado como concluído no dia da aplicação e volta a ficar pendente no próximo dia, mantendo a próxima data agendada.
 - O cálculo de atraso usa dias do calendário, evitando mostrar zero para uma tarefa vencida desde o dia anterior.
 
-A sincronização é unidirecional do estado local para o arquivo vinculado. Ela não combina automaticamente alterações feitas externamente no mesmo JSON nem sincroniza aparelhos entre si.
+A sincronização compara o horário da última alteração local com o campo exportedAt do arquivo vinculado. Se o aplicativo for mais recente, grava os dados locais no documento; se o documento for mais recente, importa seus dados para o aplicativo; se os horários forem iguais, não altera nenhum lado. A referência ao documento é persistida e só é substituída quando outro arquivo é importado. A sincronização não envia fotos; ao importar dados de um backup data-only, preserva as fotos locais das plantas que já existem no aparelho.
 
 
 ## Ajustes visuais e de estado dos cuidados
@@ -441,3 +441,12 @@ A sincronização é unidirecional do estado local para o arquivo vinculado. Ela
 - Cuidados recorrentes concluídos exibem a próxima aplicação calculada a partir da data real de conclusão e a última aplicação; no dia seguinte, voltam ao estado pendente até o próximo vencimento.
 - Cuidados atrasados mantêm destaque vermelho e exibem a quantidade correta de dias de atraso.
 - Os cartões de cuidados usam cantos arredondados, ícones por categoria e controles em formato de cápsula para marcar como feito, além de indicadores visuais para concluído e pausado.
+
+
+### Merge do backup vinculado
+
+- O app registra a última alteração local dos dados e usa exportedAt como referência da versão remota.
+- A sincronização é bidirecional por versão mais recente: local → arquivo ou arquivo → local.
+- Falhas de acesso não apagam o identificador do documento vinculado.
+- Fotografias não são enviadas; em um merge remoto data-only, as imagens locais das plantas existentes são preservadas.
+- A referência só muda após uma importação bem-sucedida de outro documento.
