@@ -97,6 +97,40 @@ void main() {
     expect(restored.substrates, ['Fibra de coco']);
   });
 
+  test('fruiting calendar survives JSON and backup round trips', () async {
+    final plant = makePlant('fruiting', 'Mangueira').copyWith(
+      isFruitBearing: true,
+      fruitingMonths: [8, 9, 8, 13, 0],
+      harvestMonths: [12, 1, 12],
+    );
+    final restored = Plant.fromJson(plant.toJson());
+    expect(restored.isFruitBearing, isTrue);
+    expect(restored.fruitingMonths, [8, 9]);
+    expect(restored.harvestMonths, [1, 12]);
+
+    final store = PlantStore();
+    await store.load();
+    await store.add(plant);
+    final backup = await store.createBackup();
+    SharedPreferences.setMockInitialValues({});
+    final restoredStore = PlantStore();
+    await restoredStore.restoreBackup(backup);
+    final backedUpPlant = restoredStore.plants.singleWhere((item) => item.id == 'fruiting');
+    expect(backedUpPlant.isFruitBearing, isTrue);
+    expect(backedUpPlant.fruitingMonths, [8, 9]);
+    expect(backedUpPlant.harvestMonths, [1, 12]);
+  });
+
+  test('legacy plant JSON defaults to non-fruit-bearing', () {
+    final restored = Plant.fromJson({
+      'id': 'legacy-fruit', 'name': 'Samambaia', 'health': 70,
+      'location': 'Varanda', 'nextTask': 'Regar', 'overdueDays': 0,
+    });
+    expect(restored.isFruitBearing, isFalse);
+    expect(restored.fruitingMonths, isEmpty);
+    expect(restored.harvestMonths, isEmpty);
+  });
+
   test('persists photo collection and recurring care tasks', () async {
     final store = PlantStore();
     await store.load();
