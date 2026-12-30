@@ -36,10 +36,27 @@ jobs:
         run: flutter create --platforms=android .
 
       - name: Configure Android compile SDK
+        shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-36"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::Android SDK directory not found: $SDK_ROOT"
+            exit 1
+          fi
+
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -perm -u+x 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager was not found under $SDK_ROOT/cmdline-tools"
+            find "$SDK_ROOT" -maxdepth 4 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+
+          echo "Using Android SDK: $SDK_ROOT"
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36"
+
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -50,7 +67,7 @@ jobs:
 
           source = gradle_file.read_text()
           updated, count = re.subn(
-              r'compileSdk\s*=\s*flutter\.compileSdkVersion',
+              r'compileSdk\\s*=\\s*flutter\\.compileSdkVersion',
               'compileSdk = 36',
               source,
               count=1,
@@ -75,8 +92,8 @@ jobs:
           permission = 'android.permission.INTERNET'
           if permission not in source:
               source = re.sub(
-                  r'(<manifest\b[^>]*>)',
-                  r'\1\n    <uses-permission android:name="android.permission.INTERNET"/>',
+                  r'(<manifest\\b[^>]*>)',
+                  r'\\1\\n    <uses-permission android:name="android.permission.INTERNET"/>',
                   source,
                   count=1,
               )
@@ -140,7 +157,7 @@ jobs:
 
           source = gradle_file.read_text()
           if "import java.util.Properties" not in source:
-              source = "\n".join(["import java.io.FileInputStream", "import java.util.Properties", "", ""]) + source
+              source = "\\n".join(["import java.io.FileInputStream", "import java.util.Properties", "", ""]) + source
 
           marker = "android {"
           if marker not in source:
