@@ -8,6 +8,7 @@ const analysis = {
   identificationConfidence: 91, healthScore: 82,
   observedSigns: ["Folhas verdes visíveis"], possibleIssues: [],
   careRecommendations: ["Manter luz indireta"],
+  isFruitBearing: true, fruitingMonths: [9, 10, 9, 13, 0], harvestMonths: [12, 1, 12],
   uncertainty: "Avaliação visual limitada à fotografia.",
 };
 const gemini = { candidates: [{ content: { parts: [{ text: JSON.stringify(analysis) }] } }] };
@@ -22,7 +23,16 @@ test("normalizes and validates model output", () => {
   assert.equal(value.healthScore, 100);
   assert.equal(value.identificationConfidence, 0);
   assert.deepEqual(value.observedSigns, ["sinal"]);
+  assert.equal(value.isFruitBearing, true);
+  assert.deepEqual(value.fruitingMonths, [9, 10]);
+  assert.deepEqual(value.harvestMonths, [1, 12]);
   assert.throws(() => normalizeAnalysis({ commonName: "Jiboia" }), /incompleta/);
+});
+test("defaults fruiting calendar safely for non-fruit-bearing or unknown plants", () => {
+  const value = normalizeAnalysis({ ...analysis, isFruitBearing: false, fruitingMonths: [2], harvestMonths: [3] });
+  assert.equal(value.isFruitBearing, false);
+  assert.deepEqual(value.fruitingMonths, []);
+  assert.deepEqual(value.harvestMonths, []);
 });
 test("extracts Gemini text", () => {
   assert.equal(extractModelText({ candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] }), '{"ok":true}');
