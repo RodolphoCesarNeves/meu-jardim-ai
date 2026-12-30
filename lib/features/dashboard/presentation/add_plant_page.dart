@@ -19,9 +19,13 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
   final _name = TextEditingController(), _species = TextEditingController(), _location = TextEditingController(text: 'Quintal'), _potSize = TextEditingController();
   String _environment = 'Externo', _method = 'Solo', _pot = 'Cerâmica';
   final Set<String> _substrates = {};
+  final Set<int> _fruitingMonths = {};
+  final Set<int> _harvestMonths = {};
+  bool _isFruitBearing = false;
   String? _photoPath;
   PlantAnalysis? _analysis;
   bool _saving = false;
+  static const _monthNames = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   static const _substrateOptions = ['Cactos e suculentas','Fibra de coco / turfa','Argila expandida (LECA)','Casca / mix para orquídeas','Composto para sementes'];
   @override
   void dispose() { _name.dispose(); _species.dispose(); _location.dispose(); _potSize.dispose(); super.dispose(); }
@@ -43,6 +47,9 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
       setState(() {
         _analysis = result;
         _photoPath = draft.imagePath;
+        _isFruitBearing = result.isFruitBearing;
+        _fruitingMonths..clear()..addAll(result.fruitingMonths);
+        _harvestMonths..clear()..addAll(result.harvestMonths);
         if (_name.text.trim().isEmpty || _name.text == 'Planta') _name.text = result.commonName;
         if (_species.text.trim().isEmpty || _species.text == 'Não identificada') _species.text = result.scientificName;
       });
@@ -74,7 +81,10 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
         overdueDays:0, imagePath:photo, photos:photo == null ? const [] : [photo], careTasks:careTasks,
         environment:_environment == 'Interno' ? PlantEnvironment.indoor : PlantEnvironment.outdoor,
         method:switch (_method) {'Hidroponia'=>GrowingMethod.hydroponic,'Semi-hidroponia'=>GrowingMethod.semiHydroponic,_=>GrowingMethod.soil},
-        potSize:_potSize.text.trim(), potType:_pot, substrates:_substrates.toList(), createdAt:DateTime.now());
+        potSize:_potSize.text.trim(), potType:_pot, substrates:_substrates.toList(), createdAt:DateTime.now(),
+        isFruitBearing:_isFruitBearing,
+        fruitingMonths:_isFruitBearing ? (_fruitingMonths.toList()..sort()) : const [],
+        harvestMonths:_isFruitBearing ? (_harvestMonths.toList()..sort()) : const []);
       await ref.read(plantStoreProvider).add(plant);
       if (analysis != null) await PlantAnalysisHistory().save(id, analysis);
       if (mounted) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Planta cadastrada e salva neste dispositivo.'))); Navigator.pop(context); }
@@ -97,8 +107,44 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
       _dropdown('Tipo de vaso',_pot,['Cerâmica','Plástico','Cimento','Autoirrigável'],(v)=>setState(()=>_pot=v)),
       const SizedBox(height:12),const Text('Substratos',style:TextStyle(fontWeight:FontWeight.bold)),
       Wrap(spacing:6,children:_substrateOptions.map((s)=>FilterChip(label:Text(s),selected:_substrates.contains(s),onSelected:(v)=>setState(()=>v?_substrates.add(s):_substrates.remove(s)))).toList()),
+      const SizedBox(height:12),
+      _fruitBearingFields(),
       const SizedBox(height:20),FilledButton.icon(onPressed:_saving?null:_save,icon:_saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save),label:Text(_saving?'Salvando...':'Cadastrar planta')),
     ]))));
+  Widget _fruitBearingFields() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Esta planta é frutífera?'),
+      subtitle: const Text('Ative para informar os períodos de frutificação e colheita.'),
+      value: _isFruitBearing,
+      onChanged: (value) => setState(() {
+        _isFruitBearing = value;
+        if (!value) { _fruitingMonths.clear(); _harvestMonths.clear(); }
+      }),
+    ),
+    if (_isFruitBearing) ...[
+      const Text('Início da frutificação', style: TextStyle(fontWeight: FontWeight.w600)),
+      const Text('Selecione os meses em que normalmente começa a frutificar.'),
+      _monthPicker(_fruitingMonths),
+      const SizedBox(height: 12),
+      const Text('Meses de colheita', style: TextStyle(fontWeight: FontWeight.w600)),
+      const Text('Selecione os meses em que os frutos costumam estar prontos.'),
+      _monthPicker(_harvestMonths),
+    ],
+  ]);
+
+  Widget _monthPicker(Set<int> selected) => Wrap(
+    spacing: 6, runSpacing: 4,
+    children: List.generate(12, (index) {
+      final month = index + 1;
+      return FilterChip(
+        label: Text(_monthNames[index]),
+        selected: selected.contains(month),
+        onSelected: (value) => setState(() => value ? selected.add(month) : selected.remove(month)),
+      );
+    }),
+  );
+
   Widget _dropdown(String label,String value,List<String> values,ValueChanged<String> change)=>DropdownButtonFormField<String>(
     value:value,decoration:InputDecoration(labelText:label),items:values.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v){if(v!=null)change(v);});
 }
