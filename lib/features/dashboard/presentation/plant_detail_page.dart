@@ -13,6 +13,11 @@ class PlantDetailPage extends ConsumerWidget {
   const PlantDetailPage({super.key, required this.plant});
   final Plant plant;
 
+  String _formatMonths(List<int> months) {
+    const names = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+    return months.isEmpty ? 'Não informado' : months.map((month) => names[month - 1]).join(', ');
+  }
+
   Color _healthColor(int value) => value < 35 ? AppColors.danger : value < 70 ? AppColors.amber : AppColors.emerald;
   String _date(DateTime value) => '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
 
@@ -154,6 +159,11 @@ class PlantDetailPage extends ConsumerWidget {
           Text('Cultivo: ${switch (current.method) { GrowingMethod.soil => 'Solo', GrowingMethod.hydroponic => 'Hidroponia', GrowingMethod.semiHydroponic => 'Semi-hidroponia' }}'),
           if (current.potSize.isNotEmpty) Text('Vaso: ${current.potType} • ${current.potSize}'),
           if (current.substrates.isNotEmpty) Text('Substratos: ${current.substrates.join(', ')}'),
+          Text('Planta frutífera: ${current.isFruitBearing ? 'Sim' : 'Não'}'),
+          if (current.isFruitBearing) ...[
+            Text('Início da frutificação: ${_formatMonths(current.fruitingMonths)}'),
+            Text('Meses de colheita: ${_formatMonths(current.harvestMonths)}'),
+          ],
         ]))),
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
