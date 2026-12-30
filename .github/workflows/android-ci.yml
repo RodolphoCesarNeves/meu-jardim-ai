@@ -35,6 +35,32 @@ jobs:
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android .
 
+      - name: Configure Android compile SDK
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          if not gradle_file.exists():
+              raise SystemExit("Expected Kotlin Gradle file android/app/build.gradle.kts was not generated.")
+
+          source = gradle_file.read_text()
+          updated, count = re.subn(
+              r'compileSdk\s*=\s*flutter\.compileSdkVersion',
+              'compileSdk = 36',
+              source,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Could not locate generated Flutter compileSdk setting.")
+          gradle_file.write_text(updated)
+          print("Configured Android compileSdk 36.")
+          PY
+
       - name: Ensure Android internet permission
         run: |
           python3 - <<'PY'
