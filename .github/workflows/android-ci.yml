@@ -81,8 +81,6 @@ jobs:
 
           source = manifest.read_text()
           permission = 'android.permission.INTERNET'
-          source = manifest.read_text()
-          permission = 'android.permission.INTERNET'
           if permission not in source:
               start = source.find("<manifest")
               end = source.find(">", start)
