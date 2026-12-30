@@ -258,7 +258,7 @@ class Plant {
     createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
     archivedAt: DateTime.tryParse(json['archivedAt'] as String? ?? ''),
     isFruitBearing: json['isFruitBearing'] as bool? ?? false,
-    fruitingMonths: _parseMonths(json['fruitingMonths']),
-    harvestMonths: _parseMonths(json['harvestMonths']),
+    fruitingMonths: (json['isFruitBearing'] as bool? ?? false) ? _parseMonths(json['fruitingMonths']) : const [],
+    harvestMonths: (json['isFruitBearing'] as bool? ?? false) ? _parseMonths(json['harvestMonths']) : const [],
   );
 }
