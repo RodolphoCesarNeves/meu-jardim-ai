@@ -115,8 +115,8 @@ jobs:
           for package in cache.glob("*/android/build.gradle*"):
               source = package.read_text()
               updated = re.sub(
-                  r"(?m)^(\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?)34(\\s*)$",
-                  r"\\g<1>36\\g<2>",
+                  r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)34(\s*)$",
+                  r"\g<1>36\g<2>",
                   source,
               )
               if updated != source:
