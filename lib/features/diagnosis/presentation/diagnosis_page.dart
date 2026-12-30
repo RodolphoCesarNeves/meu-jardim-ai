@@ -270,6 +270,15 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
         _resultList('Sinais observados', result.observedSigns),
         _resultList('Possíveis problemas (hipóteses)', result.possibleIssues),
         _resultList('Cuidados recomendados', result.careRecommendations),
+        const SizedBox(height: 12),
+        Text(
+          'Planta frutífera: ${result.isFruitBearing ? 'Sim' : 'Não'}',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        if (result.isFruitBearing) ...[
+          Text('Início da frutificação: ${_formatMonths(result.fruitingMonths)}'),
+          Text('Meses de colheita: ${_formatMonths(result.harvestMonths)}'),
+        ],
         const SizedBox(height: 8),
         Text(result.uncertainty, style: const TextStyle(color: AppColors.muted)),
       ]),
