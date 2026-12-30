@@ -131,8 +131,8 @@ class PlantStore extends ChangeNotifier {
       substrates: original.substrates,
       createdAt: now,
       isFruitBearing: original.isFruitBearing,
-      fruitingMonths: original.fruitingMonths,
-      harvestMonths: original.harvestMonths,
+      fruitingMonths: original.fruitingMonths.toSet().toList()..sort(),
+      harvestMonths: original.harvestMonths.toSet().toList()..sort(),
     );
     await add(duplicate);
     return duplicate;
