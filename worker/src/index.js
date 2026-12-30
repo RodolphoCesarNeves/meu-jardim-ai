@@ -21,7 +21,9 @@ function cooldownFor(error) {
 }
 const PROMPT = [
   "Você é especialista em horticultura e fitossanidade. Analise cuidadosamente a fotografia e o contexto.",
-  "Retorne somente JSON válido com as chaves commonName, scientificName, identificationConfidence, healthScore, observedSigns, possibleIssues, careRecommendations, uncertainty.",
+  "Retorne somente JSON válido com as chaves commonName, scientificName, identificationConfidence, healthScore, observedSigns, possibleIssues, careRecommendations, uncertainty, isFruitBearing, fruitingMonths, harvestMonths.",
+  "Informe se a espécie identificada é frutífera. Se for, fruitingMonths deve conter os meses (1 a 12) em que normalmente começa a frutificação e harvestMonths os meses de colheita, considerando a sazonalidade regional brasileira quando houver base confiável.",
+  "Não confunda floração com frutificação ou maturação. Se a espécie não for frutífera ou não houver segurança para estimar o período, retorne isFruitBearing false e listas vazias. Os períodos são estimativas e podem variar por cultivar e clima local.",
   "Confiança e saúde são inteiros de 0 a 100. Não invente sintomas, pragas ou doenças. Separe sinais realmente visíveis de hipóteses.",
   "Se a espécie não puder ser identificada com segurança, use Não identificada e confiança baixa.",
   "Se a foto não mostrar folhas ou partes diagnósticas, declare essa limitação e não conclua sobre a saúde.",
@@ -46,6 +48,11 @@ function clampScore(value) {
   const n = Number(value);
   return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
 }
+function normalizeMonths(value) {
+  return Array.isArray(value)
+    ? [...new Set(value.map(Number).filter((month) => Number.isInteger(month) && month >= 1 && month <= 12))].sort((a, b) => a - b)
+    : [];
+}
 function cleanList(value) {
   return Array.isArray(value) ? value.filter((x) => typeof x === "string").slice(0, 8).map((x) => x.slice(0, 500)) : [];
 }
@@ -63,6 +70,9 @@ export function normalizeAnalysis(value) {
     possibleIssues: cleanList(value.possibleIssues),
     careRecommendations: cleanList(value.careRecommendations),
     uncertainty,
+    isFruitBearing: value.isFruitBearing === true,
+    fruitingMonths: value.isFruitBearing === true ? normalizeMonths(value.fruitingMonths) : [],
+    harvestMonths: value.isFruitBearing === true ? normalizeMonths(value.harvestMonths) : [],
   };
 }
 function parseJsonText(text) {
