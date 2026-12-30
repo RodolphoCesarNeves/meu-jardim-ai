@@ -273,6 +273,11 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
     ),
   );
 
+  String _formatMonths(List<int> months) {
+    const names = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+    return months.isEmpty ? 'Não informado com segurança' : months.map((month) => names[month - 1]).join(', ');
+  }
+
   Widget _resultList(String title, List<String> values) => Padding(
     padding: const EdgeInsets.only(top: 12),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
