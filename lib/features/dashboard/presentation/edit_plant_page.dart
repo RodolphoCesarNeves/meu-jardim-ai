@@ -21,6 +21,10 @@ class _EditPlantPageState extends State<EditPlantPage> {
   late String _pot;
   late DateTime _since;
   late final Set<String> _substrates;
+  late final Set<int> _fruitingMonths;
+  late final Set<int> _harvestMonths;
+  late bool _isFruitBearing;
+  static const _monthNames = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   String? _photoPath;
   bool _saving = false;
   static const _options = [
@@ -47,6 +51,9 @@ class _EditPlantPageState extends State<EditPlantPage> {
     _substrates = {...widget.plant.substrates};
     _since = widget.plant.createdAt ?? DateTime.now();
     _photoPath = widget.plant.imagePath;
+    _isFruitBearing = widget.plant.isFruitBearing;
+    _fruitingMonths = {...widget.plant.fruitingMonths};
+    _harvestMonths = {...widget.plant.harvestMonths};
   }
 
   @override
@@ -104,6 +111,9 @@ class _EditPlantPageState extends State<EditPlantPage> {
       substrates: _substrates.toList(),
       imagePath: savedPhoto,
       createdAt: _since,
+      isFruitBearing: _isFruitBearing,
+      fruitingMonths: _isFruitBearing ? (_fruitingMonths.toList()..sort()) : const [],
+      harvestMonths: _isFruitBearing ? (_harvestMonths.toList()..sort()) : const [],
     );
     if (mounted) Navigator.pop(context, updated);
     } catch (e) {
@@ -137,6 +147,7 @@ class _EditPlantPageState extends State<EditPlantPage> {
             onSelected: (selected) => setState(() => selected ? _substrates.add(v) : _substrates.remove(v)),
           )).toList(),
         ),
+        _fruitBearingFields(),
         OutlinedButton.icon(onPressed: _date, icon: const Icon(Icons.calendar_month), label: Text(_since.toIso8601String().split('T').first)),
         const SizedBox(height: 12),
         Row(children: [
@@ -146,6 +157,44 @@ class _EditPlantPageState extends State<EditPlantPage> {
         ]),
       ]),
     )),
+  );
+
+
+  Widget _fruitBearingFields() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Esta planta é frutífera?'),
+        subtitle: const Text('Ative para informar os períodos de frutificação e colheita.'),
+        value: _isFruitBearing,
+        onChanged: (value) => setState(() {
+          _isFruitBearing = value;
+          if (!value) { _fruitingMonths.clear(); _harvestMonths.clear(); }
+        }),
+      ),
+      if (_isFruitBearing) ...[
+        const Text('Início da frutificação', style: TextStyle(fontWeight: FontWeight.w600)),
+        const Text('Selecione os meses em que normalmente começa a frutificar.'),
+        _monthPicker(_fruitingMonths),
+        const SizedBox(height: 12),
+        const Text('Meses de colheita', style: TextStyle(fontWeight: FontWeight.w600)),
+        const Text('Selecione os meses em que os frutos costumam estar prontos.'),
+        _monthPicker(_harvestMonths),
+      ],
+    ],
+  );
+
+  Widget _monthPicker(Set<int> selected) => Wrap(
+    spacing: 6, runSpacing: 4,
+    children: List.generate(12, (index) {
+      final month = index + 1;
+      return FilterChip(
+        label: Text(_monthNames[index]),
+        selected: selected.contains(month),
+        onSelected: (value) => setState(() => value ? selected.add(month) : selected.remove(month)),
+      );
+    }),
   );
 
   Widget _dropdown(String label, String value, List<String> values, ValueChanged<String> change) => Column(
