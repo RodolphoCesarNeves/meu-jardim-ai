@@ -434,12 +434,19 @@ void main() {
   test('split plant creates an independent copy with suffix 2', () async {
     final store = PlantStore();
     await store.load();
-    final plant = makePlant('split-me', 'Gravetinho');
+    final plant = makePlant('split-me', 'Gravetinho').copyWith(
+      isFruitBearing: true,
+      fruitingMonths: [8, 9],
+      harvestMonths: [12, 1],
+    );
     await store.add(plant);
     final copy = await store.splitPlant(plant.id);
     expect(copy.name, 'Gravetinho 2');
     expect(copy.id, isNot(plant.id));
     expect(store.plants.where((item) => item.name.startsWith('Gravetinho')), hasLength(2));
+    expect(copy.isFruitBearing, isTrue);
+    expect(copy.fruitingMonths, [8, 9]);
+    expect(copy.harvestMonths, [1, 12]);
   });
 
 
