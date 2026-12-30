@@ -186,9 +186,17 @@ class Plant {
   };
 
   factory Plant.fromJson(Map<String, dynamic> json) {
-    List<int> months(dynamic value) => value is List
-        ? value.whereType<num>().map((month) => month.toInt()).where((month) => month >= 1 && month <= 12).toSet().toList()..sort()
-        : <int>[];
+    List<int> months(dynamic value) {
+      if (value is! List) return <int>[];
+      final result = value
+          .whereType<num>()
+          .map((month) => month.toInt())
+          .where((month) => month >= 1 && month <= 12)
+          .toSet()
+          .toList();
+      result.sort();
+      return result;
+    }
     final fruitBearing = json['isFruitBearing'] as bool? ?? false;
     return Plant(
       id: json['id'] as String, name: json['name'] as String,
