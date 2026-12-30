@@ -99,6 +99,37 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Align Android plugin compile SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          cache = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
+          if not cache.exists():
+              raise SystemExit(f"Pub package cache not found: {cache}")
+
+          changed = []
+          for package in cache.glob("*/android/build.gradle*"):
+              source = package.read_text()
+              updated = re.sub(
+                  r"(?m)^(\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?)34(\\s*)$",
+                  r"\\g<1>36\\g<2>",
+                  source,
+              )
+              if updated != source:
+                  package.write_text(updated)
+                  changed.append(str(package))
+
+          print("Android plugin Gradle files aligned to compile SDK 36:")
+          for path in changed:
+              print(f" - {path}")
+          if not changed:
+              print("No plugin hard-coded to compile SDK 34 was found; app compileSdk remains 36.")
+          PY
+
       - name: Format Dart sources
         run: dart format .
 
