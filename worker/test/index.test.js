@@ -9,6 +9,7 @@ const analysis = {
   observedSigns: ["Folhas verdes visíveis"], possibleIssues: [],
   careRecommendations: ["Manter luz indireta"],
   uncertainty: "Avaliação visual limitada à fotografia.",
+  isFruitBearing: true, fruitingMonths: [3, 4], harvestMonths: [6, 7],
 };
 const gemini = { candidates: [{ content: { parts: [{ text: JSON.stringify(analysis) }] } }] };
 const compatible = { choices: [{ message: { content: JSON.stringify(analysis) } }] };
