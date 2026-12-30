@@ -21,11 +21,11 @@ function cooldownFor(error) {
 }
 const PROMPT = [
   "Você é especialista em horticultura e fitossanidade. Analise cuidadosamente a fotografia e o contexto.",
-  "Retorne somente JSON válido com as chaves commonName, scientificName, identificationConfidence, healthScore, observedSigns, possibleIssues, careRecommendations, uncertainty.",
+  "Retorne somente JSON válido com as chaves commonName, scientificName, identificationConfidence, healthScore, observedSigns, possibleIssues, careRecommendations, isFruitBearing, fruitingMonths, harvestMonths, uncertainty.",
   "Confiança e saúde são inteiros de 0 a 100. Não invente sintomas, pragas ou doenças. Separe sinais realmente visíveis de hipóteses.",
   "Se a espécie não puder ser identificada com segurança, use Não identificada e confiança baixa.",
   "Se a foto não mostrar folhas ou partes diagnósticas, declare essa limitação e não conclua sobre a saúde.",
-  "A pontuação de saúde deve refletir apenas sinais visíveis, não a aparência do substrato ou do vaso.",
+  "A pontuação de saúde deve refletir apenas sinais visíveis, não a aparência do substrato ou do vaso.\n  Para a espécie identificada, informe isFruitBearing (boolean), fruitingMonths (meses 1-12 em que começa a frutificação) e harvestMonths (meses 1-12 em que os frutos ficam prontos). Use sazonalidade regional da espécie identificada e apenas períodos bem conhecidos; quando não houver segurança, use false e listas vazias. Não confunda meses de floração com frutificação ou colheita.",
   "Não prescreva pesticidas, doses químicas ou fertilização específica sem evidência suficiente. A avaliação não substitui profissional."
 ].join(" ");
 
@@ -46,6 +46,10 @@ function clampScore(value) {
   const n = Number(value);
   return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
 }
+function normalizeMonths(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map(Number).filter((month) => Number.isInteger(month) && month >= 1 && month <= 12))].sort((a, b) => a - b);
+}
 function cleanList(value) {
   return Array.isArray(value) ? value.filter((x) => typeof x === "string").slice(0, 8).map((x) => x.slice(0, 500)) : [];
 }
@@ -53,6 +57,9 @@ export function normalizeAnalysis(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Resposta da IA inválida.");
   const commonName = typeof value.commonName === "string" ? value.commonName.trim().slice(0, 160) : "";
   const scientificName = typeof value.scientificName === "string" ? value.scientificName.trim().slice(0, 160) : "";
+  const fruitingMonths = normalizeMonths(value.fruitingMonths);
+  const harvestMonths = normalizeMonths(value.harvestMonths);
+  const isFruitBearing = value.isFruitBearing === true;
   const uncertainty = typeof value.uncertainty === "string" ? value.uncertainty.trim().slice(0, 1200) : "";
   if (!commonName || !scientificName || !uncertainty) throw new Error("Resposta da IA incompleta.");
   return {
@@ -62,6 +69,9 @@ export function normalizeAnalysis(value) {
     observedSigns: cleanList(value.observedSigns),
     possibleIssues: cleanList(value.possibleIssues),
     careRecommendations: cleanList(value.careRecommendations),
+    isFruitBearing,
+    fruitingMonths: isFruitBearing ? fruitingMonths : [],
+    harvestMonths: isFruitBearing ? harvestMonths : [],
     uncertainty,
   };
 }
