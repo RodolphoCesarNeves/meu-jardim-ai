@@ -135,6 +135,9 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
           photos: updatedPhotos,
           imagePath: savedPath,
           careTasks: [...current.careTasks, ...generatedTasks],
+          isFruitBearing: result.isFruitBearing,
+          fruitingMonths: result.fruitingMonths,
+          harvestMonths: result.harvestMonths,
         ));
       }
       if (mounted) {
@@ -248,6 +251,12 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
         const SizedBox(height: 8),
         Text(result.commonName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
         Text(result.scientificName, style: const TextStyle(fontStyle: FontStyle.italic)),
+        const SizedBox(height: 6),
+        Text(result.isFruitBearing ? 'Planta frutífera' : 'Não identificada como frutífera', style: const TextStyle(fontWeight: FontWeight.w600)),
+        if (result.isFruitBearing) ...[
+          Text('Início da frutificação: ${_formatMonths(result.fruitingMonths)}'),
+          Text('Colheita: ${_formatMonths(result.harvestMonths)}'),
+        ],
         Text('Confiança na identificação: ${result.identificationConfidence}%'),
         const SizedBox(height: 12),
         Row(children: [
@@ -272,6 +281,12 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
       ]),
     ),
   );
+
+  String _formatMonths(List<int> months) {
+    const names = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    if (months.isEmpty) return 'Não informado';
+    return months.where((month) => month >= 1 && month <= 12).map((month) => names[month - 1]).join(', ');
+  }
 
   Widget _resultList(String title, List<String> values) => Padding(
     padding: const EdgeInsets.only(top: 12),
