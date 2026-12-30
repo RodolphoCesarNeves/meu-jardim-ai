@@ -185,6 +185,11 @@ class PlantDetailPage extends ConsumerWidget {
           Text('Cultivo: ${switch (current.method) { GrowingMethod.soil => 'Solo', GrowingMethod.hydroponic => 'Hidroponia', GrowingMethod.semiHydroponic => 'Semi-hidroponia' }}'),
           if (current.potSize.isNotEmpty) Text('Vaso: ${current.potType} • ${current.potSize}'),
           if (current.substrates.isNotEmpty) Text('Substratos: ${current.substrates.join(', ')}'),
+          Text('Frutífera: ${current.isFruitBearing ? 'Sim' : 'Não'}'),
+          if (current.isFruitBearing) ...[
+            Text('Início da frutificação: ${_formatPlantMonths(current.fruitingMonths)}'),
+            Text('Colheita: ${_formatPlantMonths(current.harvestMonths)}'),
+          ],
         ]))),
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -569,4 +574,11 @@ class _PlantAnalysisHistoryCard extends StatelessWidget {
       )),
     ]),
   );
+}
+
+
+String _formatPlantMonths(List<int> months) {
+  const names = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  if (months.isEmpty) return 'Não informado';
+  return months.where((month) => month >= 1 && month <= 12).map((month) => names[month - 1]).join(', ');
 }
