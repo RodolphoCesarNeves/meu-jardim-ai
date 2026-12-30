@@ -398,7 +398,7 @@ void main() {
     final resumed = paused.resume();
     expect(resumed.isPaused, isFalse);
     expect(resumed.nextDueAt, due);
-    final postponed = resumed.postpone(const Duration(days: 3));
+    final postponed = resumed.postpone(const Duration(days: 3), from: DateTime(2026, 12, 19));
     expect(postponed.nextDueAt, due.add(const Duration(days: 3)));
   });
 
