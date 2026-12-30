@@ -135,6 +135,9 @@ class _DiagnosisPageState extends ConsumerState<DiagnosisPage> {
           photos: updatedPhotos,
           imagePath: savedPath,
           careTasks: [...current.careTasks, ...generatedTasks],
+          isFruitBearing: result.isFruitBearing,
+          fruitingMonths: result.isFruitBearing ? result.fruitingMonths : const [],
+          harvestMonths: result.isFruitBearing ? result.harvestMonths : const [],
         ));
       }
       if (mounted) {
