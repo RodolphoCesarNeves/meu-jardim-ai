@@ -133,3 +133,14 @@ O OpenRouter Free Router declara filtrar modelos que atendem aos recursos necess
 - https://openrouter.ai/docs/guides/routing/routers/free-router
 - https://console.groq.com/docs/vision
 - https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/
+
+
+## Calendário de frutificação e colheita
+
+O cadastro e a edição de plantas permitem marcar se a espécie é frutífera. Quando ativado, o formulário apresenta seletores de mês (janeiro a dezembro) para:
+- **Início da frutificação:** meses em que normalmente começa a formação dos frutos.
+- **Colheita:** meses em que os frutos costumam estar maduros e prontos.
+
+A análise por IA também retorna essa classificação e os meses estimados a partir da espécie identificada. Os valores são preenchidos automaticamente no cadastro ou na análise de uma planta existente e podem ser ajustados manualmente na edição. A estimativa da IA deve ser conferida conforme a variedade e o clima local.
+
+Os meses são persistidos como números de 1 a 12 nos campos `fruitingMonths` e `harvestMonths`, junto de `isFruitBearing`. Registros e backups antigos continuam compatíveis: plantas sem esses campos são carregadas como não frutíferas.
