@@ -8,7 +8,7 @@ const analysis = {
   identificationConfidence: 91, healthScore: 82,
   observedSigns: ["Folhas verdes visíveis"], possibleIssues: [],
   careRecommendations: ["Manter luz indireta"],
-  isFruitBearing: true, fruitingMonths: [9, 10, 9, 13, 0], harvestMonths: [12, 1, 12],
+  isFruitBearing: false, fruitingMonths: [], harvestMonths: [],
   uncertainty: "Avaliação visual limitada à fotografia.",
 };
 const gemini = { candidates: [{ content: { parts: [{ text: JSON.stringify(analysis) }] } }] };
@@ -19,7 +19,7 @@ const makeRequest = (imageBase64) => new Request("https://worker.test/v1/analyze
 });
 
 test("normalizes and validates model output", () => {
-  const value = normalizeAnalysis({ ...analysis, healthScore: 140, identificationConfidence: -2, observedSigns: ["sinal", 3] });
+  const value = normalizeAnalysis({ ...analysis, commonName: "Mangueira", scientificName: "Mangifera indica", isFruitBearing: true, fruitingMonths: [9, 10, 9, 13, 0], harvestMonths: [12, 1, 12], healthScore: 140, identificationConfidence: -2, observedSigns: ["sinal", 3] });
   assert.equal(value.healthScore, 100);
   assert.equal(value.identificationConfidence, 0);
   assert.deepEqual(value.observedSigns, ["sinal"]);
