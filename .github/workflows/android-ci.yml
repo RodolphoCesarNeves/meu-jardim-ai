@@ -64,15 +64,10 @@ jobs:
               raise SystemExit("Expected Kotlin Gradle file android/app/build.gradle.kts was not generated.")
 
           source = gradle_file.read_text()
-          updated, count = re.subn(
-              r'compileSdk\\s*=\\s*flutter\\.compileSdkVersion',
-              'compileSdk = 36',
-              source,
-              count=1,
-          )
-          if count != 1:
+          old_setting = "compileSdk = flutter.compileSdkVersion"
+          if old_setting not in source:
               raise SystemExit("Could not locate generated Flutter compileSdk setting.")
-          gradle_file.write_text(updated)
+          gradle_file.write_text(source.replace(old_setting, "compileSdk = 36", 1))
           print("Configured Android compileSdk 36.")
           PY
 
@@ -86,13 +81,14 @@ jobs:
 
           source = manifest.read_text()
           permission = 'android.permission.INTERNET'
+          source = manifest.read_text()
+          permission = 'android.permission.INTERNET'
           if permission not in source:
-              source = re.sub(
-                  r'(<manifest\\b[^>]*>)',
-                  r'\\1\\n    <uses-permission android:name="android.permission.INTERNET"/>',
-                  source,
-                  count=1,
-              )
+              start = source.find("<manifest")
+              end = source.find(">", start)
+              if start < 0 or end < 0:
+                  raise SystemExit("Could not locate manifest root element.")
+              source = source[:end + 1] + '\\n    <uses-permission android:name="android.permission.INTERNET"/>' + source[end + 1:]
           if permission not in source:
               raise SystemExit("Could not add Android INTERNET permission.")
           manifest.write_text(source)
