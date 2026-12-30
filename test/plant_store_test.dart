@@ -45,12 +45,18 @@ void main() {
       potSize: '20 cm',
       potType: 'Plástico',
       substrates: ['Fibra de coco'],
+      isFruitBearing: true,
+      fruitingMonths: [3, 4],
+      harvestMonths: [6, 7],
     );
     final restored = Plant.fromJson(plant.toJson());
     expect(restored.name, plant.name);
     expect(restored.environment, PlantEnvironment.indoor);
     expect(restored.method, GrowingMethod.semiHydroponic);
     expect(restored.substrates, ['Fibra de coco']);
+    expect(restored.isFruitBearing, isTrue);
+    expect(restored.fruitingMonths, [3, 4]);
+    expect(restored.harvestMonths, [6, 7]);
   });
 
   test('persists photo collection and recurring care tasks', () async {
@@ -138,6 +144,9 @@ void main() {
     expect(restored.photos, isEmpty);
     expect(restored.careTasks, isEmpty);
     expect(restored.allPhotos, isEmpty);
+    expect(restored.isFruitBearing, isFalse);
+    expect(restored.fruitingMonths, isEmpty);
+    expect(restored.harvestMonths, isEmpty);
   });
 
   test('backup restores plants, deletion tombstones and analysis history', () async {
