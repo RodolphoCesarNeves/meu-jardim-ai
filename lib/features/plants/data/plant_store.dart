@@ -130,6 +130,9 @@ class PlantStore extends ChangeNotifier {
       potType: original.potType,
       substrates: original.substrates,
       createdAt: now,
+      isFruitBearing: original.isFruitBearing,
+      fruitingMonths: original.fruitingMonths,
+      harvestMonths: original.harvestMonths,
     );
     await add(duplicate);
     return duplicate;
