@@ -35,7 +35,7 @@ void main() {
     expect(find.text('Visão geral do jardim'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
     expect(find.text('60%'), findsOneWidget);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('1'), findsNWidgets(2));
     expect(find.text('Saúde média'), findsOneWidget);
     expect(find.text('Frutíferas'), findsOneWidget);
   });
