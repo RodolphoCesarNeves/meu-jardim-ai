@@ -63,6 +63,7 @@ class DashboardPage extends StatelessWidget {
       if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: AppColors.amber))),
       const SizedBox(height: 16),
       if (loading) const LinearProgressIndicator(),
+      if (!loading) _GardenStatsOverview(plants: plants),
       if (!loading) Card(color: const Color(0xFF3A2A1B), child: ListTile(
         leading: const Icon(Icons.notifications_active, color: AppColors.amber),
         title: Text('$overdue cuidados atrasados'),
@@ -121,6 +122,118 @@ class DashboardPage extends StatelessWidget {
   }
 }
 
+
+
+class _GardenStatsOverview extends StatelessWidget {
+  const _GardenStatsOverview({required this.plants});
+
+  final List<Plant> plants;
+
+  @override
+  Widget build(BuildContext context) {
+    final overdueTasks = plants.fold<int>(
+      0,
+      (total, plant) => total + plant.careTasks.where((task) => task.isOverdue).length,
+    );
+    final plantsNeedingAttention = plants.where((plant) =>
+      plant.health < 70 || plant.careTasks.any((task) => task.isOverdue),
+    ).length;
+    final averageHealth = plants.isEmpty
+        ? 0
+        : (plants.fold<int>(0, (total, plant) => total + plant.health) / plants.length).round();
+    final fruitBearing = plants.where((plant) => plant.isFruitBearing).length;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(children: [
+              Icon(Icons.insights_outlined, color: AppColors.emerald),
+              SizedBox(width: 8),
+              Text('Visão geral do jardim',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            ]),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: _GardenMetric(
+                label: 'Plantas',
+                value: plants.length.toString(),
+                icon: Icons.local_florist_outlined,
+              )),
+              const SizedBox(width: 8),
+              Expanded(child: _GardenMetric(
+                label: 'Saúde média',
+                value: '$averageHealth%',
+                icon: Icons.favorite_outline,
+              )),
+            ]),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: _GardenMetric(
+                label: 'Precisam de atenção',
+                value: plantsNeedingAttention.toString(),
+                icon: Icons.health_and_safety_outlined,
+              )),
+              const SizedBox(width: 8),
+              Expanded(child: _GardenMetric(
+                label: 'Frutíferas',
+                value: fruitBearing.toString(),
+                icon: Icons.spa_outlined,
+              )),
+            ]),
+            if (overdueTasks > 0) ...[
+              const SizedBox(height: 10),
+              Row(children: [
+                const Icon(Icons.warning_amber_rounded,
+                    color: AppColors.amber, size: 18),
+                const SizedBox(width: 6),
+                Expanded(child: Text(
+                  '${overdueTasks} ${overdueTasks == 1 ? 'cuidado atrasado' : 'cuidados atrasados'}',
+                  style: const TextStyle(color: AppColors.amber, fontWeight: FontWeight.w600),
+                )),
+              ]),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GardenMetric extends StatelessWidget {
+  const _GardenMetric({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: AppColors.moss.withValues(alpha: .55),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(children: [
+      Icon(icon, color: AppColors.emerald, size: 20),
+      const SizedBox(width: 8),
+      Expanded(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 11),
+              maxLines: 2, overflow: TextOverflow.ellipsis),
+        ],
+      )),
+    ]),
+  );
+}
 
 class _FruitCalendarOverview extends StatefulWidget {
   const _FruitCalendarOverview({required this.plants});
