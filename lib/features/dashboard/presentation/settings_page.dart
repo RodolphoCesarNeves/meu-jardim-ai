@@ -108,7 +108,7 @@ class _NotificationSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _NotificationSettingsPageState extends ConsumerState<_NotificationSettingsPage> {
-  bool _careReminders = true;
+  bool _careReminders = false;
   bool _overdueReminders = true;
   bool _loading = true;
   TimeOfDay _reminderTime = const TimeOfDay(hour: 9, minute: 0);
@@ -126,7 +126,7 @@ class _NotificationSettingsPageState extends ConsumerState<_NotificationSettings
     final minute = parts.length == 2 ? int.tryParse(parts[1]) : null;
     if (!mounted) return;
     setState(() {
-      _careReminders = prefs.getBool('meu_jardim_ai.notifications.care') ?? true;
+      _careReminders = prefs.getBool('meu_jardim_ai.notifications.care') ?? false;
       _overdueReminders = prefs.getBool('meu_jardim_ai.notifications.overdue') ?? true;
       _reminderTime = TimeOfDay(
         hour: hour != null && hour >= 0 && hour <= 23 ? hour : 9,
