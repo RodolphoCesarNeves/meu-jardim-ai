@@ -169,6 +169,8 @@ class _FruitCalendarOverviewState extends State<_FruitCalendarOverview> {
           title: Text(plant.name),
           subtitle: Text(plant.scientificName,
               maxLines: 1, overflow: TextOverflow.ellipsis),
+          onTap: () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => PlantDetailPage(plant: plant))),
         )),
     ],
   );
