@@ -1,7 +1,7 @@
 name: meu_jardim_ai
 description: Gestão de jardins e saúde das plantas.
 publish_to: "none"
-version: 0.7.0+7
+version: 0.8.0+8
 environment:
   sdk: ">=3.4.0 <4.0.0"
 dependencies:
@@ -16,6 +16,9 @@ dependencies:
   share_plus: ^10.1.4
   saf: ^2.1.2
   saf_stream: ^4.1.0
+  flutter_local_notifications: ^19.5.0
+  flutter_timezone: ^5.1.1
+  timezone: ^0.10.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

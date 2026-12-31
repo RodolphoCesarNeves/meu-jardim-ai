@@ -356,6 +356,8 @@ O workflow gera e disponibiliza o APK como artefato do Actions; isso não public
 | `image_picker` | Captura e seleção de fotografias. |
 | `path_provider` | Diretórios privados e temporários do aplicativo. |
 | `shared_preferences` | Persistência local de dados e preferências. |
+| `flutter_local_notifications` | Agendamento de notificações locais de cuidados no Android. |
+| `flutter_timezone` e `timezone` | Resolução do fuso horário local e agendamento por data/hora. |
 | `file_picker` | Seleção do arquivo JSON de restauração. |
 | `share_plus` | Compartilhamento/exportação do backup. |
 | `flutter_test` | Testes de unidade e widgets. |
@@ -486,3 +488,15 @@ A tela **Plantas** oferece busca por nome comum, espécie científica ou local d
 ### Busca e filtros na agenda de cuidados
 
 A área **Lembretes** permite localizar tarefas pelo nome do cuidado, categoria ou nome da planta. Os filtros rápidos separam todos os cuidados pendentes, os atrasados, os que vencem hoje e os previstos para os próximos sete dias. Os cartões de resumo exibem separadamente as quantidades atrasadas, previstas para hoje e próximas. Tarefas concluídas ou pausadas não entram na agenda ativa.
+
+
+## Atualização: notificações locais de cuidados (0.8.0+8)
+
+- A tela **Configurações → Notificações** permite ativar/desativar avisos locais, escolher o horário diário e controlar avisos para tarefas atrasadas.
+- O aplicativo agenda uma notificação por cuidado ativo, usando identificadores estáveis derivados da planta e da tarefa.
+- A agenda é reconstruída quando os dados das plantas mudam e ao iniciar o aplicativo; tarefas concluídas, pausadas e plantas arquivadas não geram alertas.
+- O agendamento usa o fuso horário informado pelo sistema operacional e alarmes inexatos para reduzir a necessidade de permissões especiais de alarmes exatos.
+- O Android recebe configuração para restaurar notificações após reinicialização do aparelho. A permissão de notificações é solicitada quando o usuário ativa o recurso.
+- Os avisos são locais e não dependem de internet nem de notificações push.
+
+**Limitações:** o Android pode atrasar a entrega em função das políticas de economia de bateria. O agendamento é feito neste dispositivo e não sincroniza notificações entre aparelhos. Em dispositivos que negarem a permissão, o usuário precisa habilitá-la nas configurações do Android.
