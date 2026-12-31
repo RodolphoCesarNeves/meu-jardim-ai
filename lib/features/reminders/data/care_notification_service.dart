@@ -68,7 +68,7 @@ class CareNotificationService {
   Future<void> _synchronize(List<Plant> plants) async {
     await initialize();
     final preferences = await SharedPreferences.getInstance();
-    final enabled = preferences.getBool(_careEnabledKey) ?? true;
+    final enabled = preferences.getBool(_careEnabledKey) ?? false;
     if (!enabled) {
       await _plugin.cancelAll();
       return;
