@@ -481,3 +481,8 @@ As plantas listadas no calendário mensal do painel são interativas. Ao tocar e
 ### Busca e filtros na lista de plantas
 
 A tela **Plantas** oferece busca por nome comum, espécie científica ou local de cultivo. Os filtros rápidos permitem exibir todas as plantas, somente as frutíferas ou aquelas que precisam de atenção (saúde abaixo de 70% ou cuidados atrasados). A busca pode ser combinada com qualquer filtro e pode ser limpa sem perder o filtro selecionado.
+
+
+### Busca e filtros na agenda de cuidados
+
+A área **Lembretes** permite localizar tarefas pelo nome do cuidado, categoria ou nome da planta. Os filtros rápidos separam todos os cuidados pendentes, os atrasados, os que vencem hoje e os previstos para os próximos sete dias. Os cartões de resumo exibem separadamente as quantidades atrasadas, previstas para hoje e próximas. Tarefas concluídas ou pausadas não entram na agenda ativa.
