@@ -469,3 +469,8 @@ Os períodos retornados pela IA são estimativas gerais: podem variar conforme c
 ### Visão mensal no painel
 
 O painel principal inclui um resumo do calendário de frutificação e colheita. O usuário pode selecionar qualquer mês do ano e consultar separadamente quais plantas têm início de frutificação previsto e quais têm colheita prevista naquele período. Plantas não frutíferas não aparecem no calendário.
+
+
+### Acesso ao detalhe pelo calendário
+
+As plantas listadas no calendário mensal do painel são interativas. Ao tocar em uma planta na seção de frutificação ou colheita, o aplicativo abre sua ficha de detalhes, permitindo consultar e gerenciar os cuidados e o histórico.
