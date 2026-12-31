@@ -72,6 +72,43 @@ jobs:
           print("Verified Android INTERNET permission for release builds.")
           PY
 
+      - name: Configure local notification receivers
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text()
+          permission = 'android.permission.RECEIVE_BOOT_COMPLETED'
+          if permission not in source:
+              source = source.replace(
+                  "<application",
+                  '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\\n\\n    <application',
+                  1,
+              )
+          receivers = """
+                  <receiver
+                      android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+                      android:exported="false" />
+                  <receiver
+                      android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+                      android:exported="false">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                          <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                          <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+                      </intent-filter>
+                  </receiver>
+          """
+          if "ScheduledNotificationReceiver" not in source:
+              source = source.replace("</application>", receivers + "\\n    </application>", 1)
+          if permission not in source or "ScheduledNotificationBootReceiver" not in source:
+              raise SystemExit("Local notification manifest configuration is incomplete.")
+          manifest.write_text(source)
+          print("Configured scheduled notification receivers and reboot rescheduling.")
+          PY
+
       - name: Configure plant launcher icon
         run: bash tool/configure_android_icon.sh
 
