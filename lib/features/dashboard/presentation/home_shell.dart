@@ -225,27 +225,117 @@ class _FruitCalendarOverviewState extends State<_FruitCalendarOverview> {
 
 Color _healthColor(int health) => health < 35 ? AppColors.danger : health < 70 ? AppColors.amber : AppColors.emerald;
 
-class PlantsPage extends StatelessWidget {
+class PlantsPage extends StatefulWidget {
   const PlantsPage({super.key, required this.plants, required this.loading});
   final List<Plant> plants;
   final bool loading;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Plantas'), actions: [
-      IconButton(tooltip: 'Arquivo e lixeira', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlantArchivePage())), icon: const Icon(Icons.archive_outlined)),
-      IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddPlantPage())), icon: const Icon(Icons.add)),
-    ]),
-    body: loading ? const Center(child: CircularProgressIndicator())
-      : plants.isEmpty ? const Center(child: Text('Nenhuma planta cadastrada.'))
-      : ListView(children: plants.map((plant) => ListTile(
-        leading: CircleAvatar(
-          backgroundImage: plant.imagePath != null && File(plant.imagePath!).existsSync() ? FileImage(File(plant.imagePath!)) : null,
-          child: plant.imagePath == null || !File(plant.imagePath!).existsSync() ? const Icon(Icons.local_florist) : null,
-        ),
-        title: Text(plant.name), subtitle: Text(plant.scientificName),
-        trailing: Text('${plant.health}%', style: TextStyle(color: _healthColor(plant.health))),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlantDetailPage(plant: plant))),
-      )).toList()),
-  );
+  State<PlantsPage> createState() => _PlantsPageState();
 }
 
+class _PlantsPageState extends State<PlantsPage> {
+  final _searchController = TextEditingController();
+  String _filter = 'all';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Plant> get _visiblePlants {
+    final query = _searchController.text.trim().toLowerCase();
+    return widget.plants.where((plant) {
+      final matchesQuery = query.isEmpty ||
+          plant.name.toLowerCase().contains(query) ||
+          plant.scientificName.toLowerCase().contains(query) ||
+          plant.location.toLowerCase().contains(query);
+      final matchesFilter = switch (_filter) {
+        'fruit' => plant.isFruitBearing,
+        'attention' => plant.health < 70 ||
+            plant.careTasks.any((task) => task.isOverdue),
+        _ => true,
+      };
+      return matchesQuery && matchesFilter;
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visiblePlants = _visiblePlants;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Plantas'), actions: [
+        IconButton(tooltip: 'Arquivo e lixeira', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PlantArchivePage())), icon: const Icon(Icons.archive_outlined)),
+        IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddPlantPage())), icon: const Icon(Icons.add)),
+      ]),
+      body: widget.loading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'Buscar por nome, espécie ou local',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Limpar busca',
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() {});
+                            },
+                            icon: const Icon(Icons.close),
+                          ),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: 48,
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _filterChip('all', 'Todas'),
+                    _filterChip('fruit', 'Frutíferas'),
+                    _filterChip('attention', 'Precisam de atenção'),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: visiblePlants.isEmpty
+                    ? Center(
+                        child: Text(widget.plants.isEmpty
+                            ? 'Nenhuma planta cadastrada.'
+                            : 'Nenhuma planta encontrada.'),
+                      )
+                    : ListView(
+                        children: visiblePlants.map((plant) => ListTile(
+                          leading: CircleAvatar(
+                            backgroundImage: plant.imagePath != null && File(plant.imagePath!).existsSync() ? FileImage(File(plant.imagePath!)) : null,
+                            child: plant.imagePath == null || !File(plant.imagePath!).existsSync() ? const Icon(Icons.local_florist) : null,
+                          ),
+                          title: Text(plant.name),
+                          subtitle: Text('${plant.scientificName} • ${plant.location}'),
+                          trailing: Text('${plant.health}%', style: TextStyle(color: _healthColor(plant.health))),
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlantDetailPage(plant: plant))),
+                        )).toList(),
+                      ),
+              ),
+            ]),
+    );
+  }
+
+  Widget _filterChip(String value, String label) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      label: Text(label),
+      selected: _filter == value,
+      onSelected: (_) => setState(() => _filter = value),
+    ),
+  );
+}
