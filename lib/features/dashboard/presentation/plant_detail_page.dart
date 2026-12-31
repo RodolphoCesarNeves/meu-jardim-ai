@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../plants/domain/plant.dart';
 import '../../plants/data/plant_providers.dart';
 import 'edit_plant_page.dart';
+import 'plant_photo_comparison_page.dart';
 import '../../diagnosis/presentation/diagnosis_page.dart';
 import '../../diagnosis/data/plant_analysis_history.dart';
 import '../../diagnosis/domain/plant_analysis.dart';
@@ -220,6 +221,14 @@ class PlantDetailPage extends ConsumerWidget {
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             const Expanded(child: Text('Fotos e evolução', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+            if (photos.length >= 2)
+              IconButton(
+                tooltip: 'Comparar fotos',
+                onPressed: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => PlantPhotoComparisonPage(photos: photos),
+                )),
+                icon: const Icon(Icons.compare),
+              ),
             TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DiagnosisPage(plant: current))), icon: const Icon(Icons.add_a_photo), label: const Text('Verificação rápida de saúde')),
           ]),
           if (photos.isEmpty) const Text('Nenhuma foto cadastrada.')
