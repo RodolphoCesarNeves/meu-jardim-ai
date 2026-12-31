@@ -450,3 +450,17 @@ A sincronização compara o horário da última alteração local com o campo ex
 - Falhas de acesso não apagam o identificador do documento vinculado.
 - Fotografias não são enviadas; em um merge remoto data-only, as imagens locais das plantas existentes são preservadas.
 - A referência só muda após uma importação bem-sucedida de outro documento.
+
+
+## Calendário de frutificação e colheita
+
+O cadastro manual e o cadastro iniciado por identificação de IA permitem marcar se a planta é frutífera. Quando a opção está ativada, o formulário permite selecionar separadamente:
+
+- **Início da frutificação:** meses em que normalmente começa a formação dos frutos.
+- **Colheita:** meses em que os frutos costumam estar maduros e prontos para colher.
+
+A análise por IA retorna a classificação e os períodos estimados. Ao cadastrar uma planta identificada pela IA, esses valores preenchem automaticamente o formulário e podem ser revisados antes de salvar. Ao analisar uma planta já cadastrada, os campos são atualizados e permanecem editáveis na tela de edição.
+
+Os dados são persistidos no JSON da planta pelos campos `isFruitBearing` (boolean), `fruitingMonths` e `harvestMonths` (listas de meses de 1 a 12). Os meses são deduplicados, ordenados e valores fora do intervalo são descartados. Plantas e backups antigos que não possuem os campos continuam compatíveis e são interpretados como não frutíferos.
+
+Os períodos retornados pela IA são estimativas gerais: podem variar conforme cultivar, região, altitude e condições de cultivo. Quando a identificação ou a sazonalidade não forem confiáveis, a IA deve evitar inventar meses e retornar listas vazias.

@@ -155,6 +155,10 @@ class PlantDiaryEntry {
   );
 }
 
+List<int> _parseMonths(dynamic value) => value is List
+    ? (value.whereType<num>().map((month) => month.toInt()).where((month) => month >= 1 && month <= 12).toSet().toList()..sort())
+    : const <int>[];
+
 DateTime _calendarDay(DateTime value) => DateTime(value.year, value.month, value.day);
 
 bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
@@ -168,6 +172,8 @@ class Plant {
     this.environment = PlantEnvironment.outdoor, this.method = GrowingMethod.soil,
     this.potSize = '', this.potType = 'Cerâmica', this.substrates = const [],
     this.createdAt, this.archivedAt,
+    this.isFruitBearing = false,
+    this.fruitingMonths = const [], this.harvestMonths = const [],
   }) : assert(health >= 0 && health <= 100), assert(overdueDays >= 0);
 
   final String id;
@@ -188,6 +194,9 @@ class Plant {
   final List<String> substrates;
   final DateTime? createdAt;
   final DateTime? archivedAt;
+  final bool isFruitBearing;
+  final List<int> fruitingMonths;
+  final List<int> harvestMonths;
   bool get isArchived => archivedAt != null;
 
   List<String> get allPhotos => List.unmodifiable(<String>{
@@ -201,6 +210,7 @@ class Plant {
     PlantEnvironment? environment, GrowingMethod? method, String? potSize,
     String? potType, List<String>? substrates, DateTime? createdAt,
     DateTime? archivedAt, bool clearArchivedAt = false,
+    bool? isFruitBearing, List<int>? fruitingMonths, List<int>? harvestMonths,
   }) => Plant(
     id: id, name: name ?? this.name, scientificName: scientificName ?? this.scientificName,
     health: health ?? this.health, location: location ?? this.location,
@@ -211,6 +221,9 @@ class Plant {
     potSize: potSize ?? this.potSize, potType: potType ?? this.potType,
     substrates: substrates ?? this.substrates, createdAt: createdAt ?? this.createdAt,
     archivedAt: clearArchivedAt ? null : archivedAt ?? this.archivedAt,
+    isFruitBearing: isFruitBearing ?? this.isFruitBearing,
+    fruitingMonths: fruitingMonths ?? this.fruitingMonths,
+    harvestMonths: harvestMonths ?? this.harvestMonths,
   );
 
   Map<String, Object?> toJson() => {
@@ -222,6 +235,9 @@ class Plant {
     'environment': environment.name, 'method': method.name,
     'potSize': potSize, 'potType': potType, 'substrates': substrates,
     'createdAt': createdAt?.toIso8601String(), 'archivedAt': archivedAt?.toIso8601String(),
+    'isFruitBearing': isFruitBearing,
+    'fruitingMonths': isFruitBearing ? fruitingMonths : const <int>[],
+    'harvestMonths': isFruitBearing ? harvestMonths : const <int>[], 
   };
 
   factory Plant.fromJson(Map<String, dynamic> json) => Plant(
@@ -241,5 +257,8 @@ class Plant {
     substrates: (json['substrates'] as List<dynamic>?)?.whereType<String>().toList() ?? const [],
     createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
     archivedAt: DateTime.tryParse(json['archivedAt'] as String? ?? ''),
+    isFruitBearing: json['isFruitBearing'] as bool? ?? false,
+    fruitingMonths: (json['isFruitBearing'] as bool? ?? false) ? _parseMonths(json['fruitingMonths']) : const [],
+    harvestMonths: (json['isFruitBearing'] as bool? ?? false) ? _parseMonths(json['harvestMonths']) : const [],
   );
 }
