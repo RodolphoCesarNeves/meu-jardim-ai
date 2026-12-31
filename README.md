@@ -355,7 +355,9 @@ O workflow gera e disponibiliza o APK como artefato do Actions; isso não public
 | `http` | Comunicação com a API de análise. |
 | `image_picker` | Captura e seleção de fotografias. |
 | `path_provider` | Diretórios privados e temporários do aplicativo. |
-| `shared_preferences` | Persistência local de dados e preferências. |\n| `flutter_local_notifications` | Agendamento de notificações locais de cuidados no Android. |\n| `flutter_timezone` e `timezone` | Resolução do fuso horário local e agendamento por data/hora. |
+| `shared_preferences` | Persistência local de dados e preferências. |
+| `flutter_local_notifications` | Agendamento de notificações locais de cuidados no Android. |
+| `flutter_timezone` e `timezone` | Resolução do fuso horário local e agendamento por data/hora. |
 | `file_picker` | Seleção do arquivo JSON de restauração. |
 | `share_plus` | Compartilhamento/exportação do backup. |
 | `flutter_test` | Testes de unidade e widgets. |
