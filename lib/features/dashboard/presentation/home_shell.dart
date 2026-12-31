@@ -68,6 +68,7 @@ class DashboardPage extends StatelessWidget {
         title: Text('$overdue cuidados atrasados'),
         subtitle: Text('$dueToday cuidados previstos para hoje'),
       )),
+      _FruitCalendarOverview(plants: plants),
       const SizedBox(height: 18),
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         const Text('Meu Jardim', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
@@ -117,6 +118,106 @@ class DashboardPage extends StatelessWidget {
       ),
       const SizedBox(height: 16),
     ]);
+  }
+}
+
+
+class _FruitCalendarOverview extends StatefulWidget {
+  const _FruitCalendarOverview({required this.plants});
+  final List<Plant> plants;
+
+  @override
+  State<_FruitCalendarOverview> createState() => _FruitCalendarOverviewState();
+}
+
+class _FruitCalendarOverviewState extends State<_FruitCalendarOverview> {
+  static const _months = [
+    'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
+    'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
+  ];
+  late int _selectedMonth = DateTime.now().month;
+
+  List<Plant> _plantsForMonth({required bool harvest}) => widget.plants
+      .where((plant) => plant.isFruitBearing &&
+          (harvest ? plant.harvestMonths : plant.fruitingMonths)
+              .contains(_selectedMonth))
+      .toList();
+
+  Widget _monthGroup({
+    required String title,
+    required List<Plant> plants,
+    required IconData icon,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(children: [
+        Icon(icon, size: 18, color: AppColors.emerald),
+        const SizedBox(width: 8),
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      ]),
+      if (plants.isEmpty)
+        const Padding(
+          padding: EdgeInsets.only(left: 26, top: 6, bottom: 10),
+          child: Text('Nenhuma planta cadastrada para este período.',
+              style: TextStyle(color: AppColors.muted)),
+        )
+      else
+        ...plants.map((plant) => ListTile(
+          dense: true,
+          contentPadding: const EdgeInsets.only(left: 22),
+          leading: const Icon(Icons.local_florist, size: 19),
+          title: Text(plant.name),
+          subtitle: Text(plant.scientificName,
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+        )),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final fruiting = _plantsForMonth(harvest: false);
+    final harvest = _plantsForMonth(harvest: true);
+    final fruitBearingCount = widget.plants.where((plant) => plant.isFruitBearing).length;
+    if (fruitBearingCount == 0) return const SizedBox.shrink();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(children: [
+              Icon(Icons.calendar_month, color: AppColors.emerald),
+              SizedBox(width: 8),
+              Expanded(child: Text('Calendário de frutificação e colheita',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
+            ]),
+            const SizedBox(height: 4),
+            const Text('Selecione um mês para consultar os períodos das suas plantas.',
+                style: TextStyle(color: AppColors.muted, fontSize: 12)),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 5,
+              runSpacing: 4,
+              children: List.generate(_months.length, (index) {
+                final month = index + 1;
+                return ChoiceChip(
+                  label: Text(_months[index]),
+                  selected: _selectedMonth == month,
+                  onSelected: (_) => setState(() => _selectedMonth = month),
+                  visualDensity: VisualDensity.compact,
+                );
+              }),
+            ),
+            const Divider(height: 20),
+            _monthGroup(title: 'Início da frutificação', plants: fruiting,
+                icon: Icons.spa_outlined),
+            _monthGroup(title: 'Colheita', plants: harvest,
+                icon: Icons.shopping_basket_outlined),
+          ],
+        ),
+      ),
+    );
   }
 }
 
