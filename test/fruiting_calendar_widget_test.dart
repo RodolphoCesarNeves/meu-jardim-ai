@@ -67,4 +67,28 @@ void main() {
 
     expect(find.text('Calendário de frutificação e colheita'), findsNothing);
   });
+  testWidgets('plant listed in dashboard calendar has an action to open details',
+      (tester) async {
+    final currentMonth = DateTime.now().month;
+    await tester.pumpWidget(MaterialApp(
+      home: DashboardPage(
+        plants: [
+          _plant(
+            fruitBearing: true,
+            fruitingMonths: [currentMonth],
+          ),
+        ],
+        loading: false,
+      ),
+    ));
+
+    final plantTile = tester.widget<ListTile>(
+      find.ancestor(
+        of: find.text('Mangueira do quintal'),
+        matching: find.byType(ListTile),
+      ),
+    );
+    expect(plantTile.onTap, isNotNull);
+  });
+
 }
