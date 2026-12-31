@@ -464,3 +464,8 @@ A análise por IA retorna a classificação e os períodos estimados. Ao cadastr
 Os dados são persistidos no JSON da planta pelos campos `isFruitBearing` (boolean), `fruitingMonths` e `harvestMonths` (listas de meses de 1 a 12). Os meses são deduplicados, ordenados e valores fora do intervalo são descartados. Plantas e backups antigos que não possuem os campos continuam compatíveis e são interpretados como não frutíferos.
 
 Os períodos retornados pela IA são estimativas gerais: podem variar conforme cultivar, região, altitude e condições de cultivo. Quando a identificação ou a sazonalidade não forem confiáveis, a IA deve evitar inventar meses e retornar listas vazias.
+
+
+### Visão mensal no painel
+
+O painel principal inclui um resumo do calendário de frutificação e colheita. O usuário pode selecionar qualquer mês do ano e consultar separadamente quais plantas têm início de frutificação previsto e quais têm colheita prevista naquele período. Plantas não frutíferas não aparecem no calendário.
