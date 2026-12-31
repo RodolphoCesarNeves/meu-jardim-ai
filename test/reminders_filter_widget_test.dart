@@ -37,7 +37,7 @@ void main() {
     await store.add(_plant('today', 'Jasmim', now));
 
     await tester.pumpWidget(ProviderScope(
-      overrides: [plantStoreProvider.overrideWithValue(store)],
+      overrides: [plantStoreProvider.overrideWith((ref) => store)],
       child: const MaterialApp(home: RemindersPage()),
     ));
 
@@ -63,7 +63,7 @@ void main() {
     await store.add(_plant('b', 'Alecrim', now));
 
     await tester.pumpWidget(ProviderScope(
-      overrides: [plantStoreProvider.overrideWithValue(store)],
+      overrides: [plantStoreProvider.overrideWith((ref) => store)],
       child: const MaterialApp(home: RemindersPage()),
     ));
 
