@@ -127,7 +127,7 @@ class PlantDetailPage extends ConsumerWidget {
     final tasks = [...current.careTasks]..sort((a,b) => a.nextDueAt.compareTo(b.nextDueAt));
     return Scaffold(
       appBar: AppBar(
-        title: Text(current.name),
+        title: const Text('Detalhes da planta'),
         actions: [
           IconButton(tooltip: 'Arquivar planta', onPressed: () async {
             final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
@@ -161,10 +161,36 @@ class PlantDetailPage extends ConsumerWidget {
         ],
       ),
       body: SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(18,18,18,32), children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                current.name,
+                softWrap: true,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  height: 1.15,
+                ),
+              ),
+              if (current.scientificName.trim().isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  current.scientificName,
+                  softWrap: true,
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
         ClipRRect(borderRadius: BorderRadius.circular(18), child: SizedBox(height: 210, child: current.imagePath != null && File(current.imagePath!).existsSync()
           ? Image.file(File(current.imagePath!), fit: BoxFit.cover, width: double.infinity)
           : const ColoredBox(color: AppColors.moss, child: Center(child: Icon(Icons.local_florist, color: AppColors.emerald, size: 80))))),
-        Text(current.scientificName, style: const TextStyle(color: AppColors.muted, fontStyle: FontStyle.italic)),
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             SizedBox(width: 92, height: 92, child: Stack(alignment: Alignment.center, children: [
