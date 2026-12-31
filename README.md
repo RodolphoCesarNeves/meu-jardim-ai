@@ -17,10 +17,12 @@ A navegação principal é organizada em quatro áreas:
 
 | Área | Responsabilidade |
 |---|---|
-| **Painel** | Visão resumida do jardim, cuidados atrasados e cuidados previstos para hoje, além de acesso rápido às plantas. |
+| **Painel** | Visão resumida do jardim, saúde média, plantas que precisam de atenção, frutíferas, cuidados atrasados e cuidados previstos para hoje, além de acesso rápido às plantas. |
 | **Plantas** | Lista de plantas cadastradas e acesso aos respectivos detalhes. |
 | **Lembretes** | Cronograma de cuidados, estado das tarefas e conclusão/reabertura. |
 | **Configurações** | Perfil local, preferências de lembretes, backup/restauração e informações do aplicativo. |
+
+O painel também apresenta a seção **Visão geral do jardim**, calculada a partir das plantas ativas carregadas no dispositivo. Ela exibe a quantidade de plantas, a média aritmética dos indicadores de saúde (arredondada para inteiro), quantas plantas precisam de atenção (saúde abaixo de 70% ou pelo menos um cuidado atrasado) e quantas são frutíferas. Quando há tarefas vencidas, o painel informa a quantidade total de cuidados atrasados. Esses indicadores são derivados dos dados locais e não representam uma avaliação agronômica independente.
 
 O botão de ação central abre o fluxo de inclusão de uma planta.
 
