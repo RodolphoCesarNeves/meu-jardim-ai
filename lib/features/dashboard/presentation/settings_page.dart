@@ -126,7 +126,7 @@ class _NotificationSettingsPageState extends ConsumerState<_NotificationSettings
     final minute = parts.length == 2 ? int.tryParse(parts[1]) : null;
     if (!mounted) return;
     setState(() {
-      _careReminders = prefs.getBool('meu_jardim_ai.notifications.care') ?? false;
+      _careReminders = prefs.getBool('meu_jardim_ai.notifications.local_care_enabled.v1') ?? false;
       _overdueReminders = prefs.getBool('meu_jardim_ai.notifications.overdue') ?? true;
       _reminderTime = TimeOfDay(
         hour: hour != null && hour >= 0 && hour <= 23 ? hour : 9,
@@ -168,7 +168,7 @@ class _NotificationSettingsPageState extends ConsumerState<_NotificationSettings
       }
     }
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('meu_jardim_ai.notifications.care', value);
+    await prefs.setBool('meu_jardim_ai.notifications.local_care_enabled.v1', value);
     if (!mounted) return;
     setState(() => _careReminders = value);
     await _refreshSchedule();
