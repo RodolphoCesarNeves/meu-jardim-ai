@@ -28,7 +28,7 @@ class PlantAnalysisHistory {
       }
       return entries.take(_maxEntries).toList();
     } on FormatException {
-      return const [];
+      return <PlantAnalysis>[];
     } on TypeError {
       return <PlantAnalysis>[];
     }
