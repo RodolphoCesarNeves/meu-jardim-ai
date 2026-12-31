@@ -12,8 +12,8 @@ void main() {
     ));
 
     expect(find.text('Comparar fotos'), findsOneWidget);
-    expect(find.text('Imagem A'), findsOneWidget);
-    expect(find.text('Imagem B'), findsOneWidget);
+    expect(find.text('Imagem A'), findsNWidgets(2));
+    expect(find.text('Imagem B'), findsNWidgets(2));
     expect(find.text('Foto 1'), findsOneWidget);
     expect(find.text('Foto 2'), findsOneWidget);
     expect(find.byIcon(Icons.broken_image_outlined), findsNWidgets(2));
@@ -26,6 +26,12 @@ void main() {
         photos: ['/missing/plant-1.jpg'],
       ),
     ));
+
+    await tester.scrollUntilVisible(
+      find.text('Selecione fotos diferentes para comparar a evolução.'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
 
     expect(
       find.text('Selecione fotos diferentes para comparar a evolução.'),
