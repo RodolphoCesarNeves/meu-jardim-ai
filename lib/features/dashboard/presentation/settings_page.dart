@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../features/plants/data/plant_providers.dart';
+import '../../../features/reminders/data/care_notification_service.dart';
 import 'backup_page.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -19,7 +22,7 @@ class SettingsPage extends StatelessWidget {
       ListTile(
         leading: const Icon(Icons.notifications_outlined),
         title: const Text('Notificações'),
-        subtitle: const Text('Preferências dos lembretes de cuidados'),
+        subtitle: const Text('Alertas locais de cuidados no horário escolhido'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _NotificationSettingsPage())),
       ),
@@ -39,7 +42,7 @@ class SettingsPage extends StatelessWidget {
         onTap: () => showAboutDialog(
           context: context,
           applicationName: 'Meu Jardim AI',
-          applicationVersion: '0.6.0+6',
+          applicationVersion: '0.8.0+8',
           applicationLegalese: 'Organização e acompanhamento do cuidado com plantas. Os diagnósticos por IA são orientativos e não substituem a avaliação de um profissional especializado.',
         ),
       ),
@@ -97,16 +100,18 @@ class _ProfilePageState extends State<_ProfilePage> {
   );
 }
 
-class _NotificationSettingsPage extends StatefulWidget {
+class _NotificationSettingsPage extends ConsumerStatefulWidget {
   const _NotificationSettingsPage();
+
   @override
-  State<_NotificationSettingsPage> createState() => _NotificationSettingsPageState();
+  ConsumerState<_NotificationSettingsPage> createState() => _NotificationSettingsPageState();
 }
 
-class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
+class _NotificationSettingsPageState extends ConsumerState<_NotificationSettingsPage> {
   bool _careReminders = true;
   bool _overdueReminders = true;
   bool _loading = true;
+  TimeOfDay _reminderTime = const TimeOfDay(hour: 9, minute: 0);
 
   @override
   void initState() {
@@ -116,17 +121,77 @@ class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
+    final parts = (prefs.getString('meu_jardim_ai.notifications.time') ?? '09:00').split(':');
+    final hour = parts.length == 2 ? int.tryParse(parts[0]) : null;
+    final minute = parts.length == 2 ? int.tryParse(parts[1]) : null;
     if (!mounted) return;
     setState(() {
       _careReminders = prefs.getBool('meu_jardim_ai.notifications.care') ?? true;
       _overdueReminders = prefs.getBool('meu_jardim_ai.notifications.overdue') ?? true;
+      _reminderTime = TimeOfDay(
+        hour: hour != null && hour >= 0 && hour <= 23 ? hour : 9,
+        minute: minute != null && minute >= 0 && minute <= 59 ? minute : 0,
+      );
       _loading = false;
     });
   }
 
-  Future<void> _set(String key, bool value) async {
+  Future<void> _refreshSchedule() async {
+    try {
+      await CareNotificationService.instance.synchronize(
+        ref.read(plantStoreProvider).plants,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Agenda de notificações atualizada.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível atualizar as notificações. Verifique as permissões do Android.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _setCare(bool value) async {
+    if (value) {
+      final granted = await CareNotificationService.instance.requestPermission();
+      if (!granted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Permissão de notificações não concedida. Ative-a nas configurações do Android.')),
+          );
+        }
+        return;
+      }
+    }
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(key, value);
+    await prefs.setBool('meu_jardim_ai.notifications.care', value);
+    if (!mounted) return;
+    setState(() => _careReminders = value);
+    await _refreshSchedule();
+  }
+
+  Future<void> _setOverdue(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('meu_jardim_ai.notifications.overdue', value);
+    if (!mounted) return;
+    setState(() => _overdueReminders = value);
+    await _refreshSchedule();
+  }
+
+  Future<void> _chooseTime() async {
+    final selected = await showTimePicker(context: context, initialTime: _reminderTime);
+    if (selected == null || !mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'meu_jardim_ai.notifications.time',
+      '${selected.hour.toString().padLeft(2, '0')}:${selected.minute.toString().padLeft(2, '0')}',
+    );
+    setState(() => _reminderTime = selected);
+    await _refreshSchedule();
   }
 
   @override
@@ -134,26 +199,31 @@ class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
     appBar: AppBar(title: const Text('Notificações')),
     body: _loading ? const Center(child: CircularProgressIndicator()) : ListView(children: [
       SwitchListTile(
-        title: const Text('Lembretes de cuidados'),
-        subtitle: const Text('Exibe os cuidados programados na tela de lembretes.'),
+        title: const Text('Notificações de cuidados'),
+        subtitle: const Text('Agenda alertas locais para rega, poda, adubação e outros cuidados.'),
         value: _careReminders,
-        onChanged: (value) {
-          setState(() => _careReminders = value);
-          _set('meu_jardim_ai.notifications.care', value);
-        },
+        onChanged: _setCare,
       ),
       SwitchListTile(
-        title: const Text('Destacar cuidados atrasados'),
-        subtitle: const Text('Destaca tarefas que passaram da data prevista.'),
+        title: const Text('Avisar sobre cuidados atrasados'),
+        subtitle: const Text('Quando abrir o aplicativo, agenda um aviso para cuidados já vencidos.'),
         value: _overdueReminders,
-        onChanged: (value) {
-          setState(() => _overdueReminders = value);
-          _set('meu_jardim_ai.notifications.overdue', value);
-        },
+        onChanged: _careReminders ? _setOverdue : null,
+      ),
+      ListTile(
+        leading: const Icon(Icons.schedule),
+        title: const Text('Horário dos lembretes'),
+        subtitle: Text('Todos os dias às ${_reminderTime.format(context)} (horário local do aparelho)'),
+        trailing: const Icon(Icons.chevron_right),
+        enabled: _careReminders,
+        onTap: _careReminders ? _chooseTime : null,
       ),
       const Padding(
         padding: EdgeInsets.all(16),
-        child: Text('Estas preferências controlam a apresentação dentro do aplicativo. Notificações push do Android ainda não estão implementadas.', style: TextStyle(color: Colors.white70)),
+        child: Text(
+          'Os avisos são agendados localmente neste aparelho, sem depender de internet. O Android pode entregar notificações inexatas com alguns minutos de diferença para economizar bateria. Se o sistema negar a permissão, habilite notificações para Meu Jardim AI nas configurações do aparelho.',
+          style: TextStyle(color: Colors.white70),
+        ),
       ),
     ]),
   );
