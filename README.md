@@ -474,3 +474,8 @@ O painel principal inclui um resumo do calendário de frutificação e colheita.
 ### Acesso ao detalhe pelo calendário
 
 As plantas listadas no calendário mensal do painel são interativas. Ao tocar em uma planta na seção de frutificação ou colheita, o aplicativo abre sua ficha de detalhes, permitindo consultar e gerenciar os cuidados e o histórico.
+
+
+### Busca e filtros na lista de plantas
+
+A tela **Plantas** oferece busca por nome comum, espécie científica ou local de cultivo. Os filtros rápidos permitem exibir todas as plantas, somente as frutíferas ou aquelas que precisam de atenção (saúde abaixo de 70% ou cuidados atrasados). A busca pode ser combinada com qualquer filtro e pode ser limpa sem perder o filtro selecionado.
