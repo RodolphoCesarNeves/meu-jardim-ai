@@ -10,10 +10,10 @@ class PlantAnalysisHistory {
   static String _key(String plantId) => 'plant_analysis_history.$plantId';
 
   List<PlantAnalysis> _decode(String? raw) {
-    if (raw == null || raw.isEmpty) return const [];
+    if (raw == null || raw.isEmpty) return <PlantAnalysis>[];
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return const [];
+      if (decoded is! List) return <PlantAnalysis>[];
 
       final entries = <PlantAnalysis>[];
       for (final item in decoded) {
@@ -30,7 +30,7 @@ class PlantAnalysisHistory {
     } on FormatException {
       return const [];
     } on TypeError {
-      return const [];
+      return <PlantAnalysis>[];
     }
   }
 
