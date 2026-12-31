@@ -61,7 +61,7 @@ class CareNotificationService {
 
   Future<void> synchronize(List<Plant> plants) {
     // Serialize rebuilds: rapid edits must not race cancel/schedule calls.
-    _queue = _queue.then((_) => _synchronize(plants));
+    _queue = _queue.catchError((_) {}).then((_) => _synchronize(plants));
     return _queue;
   }
 
