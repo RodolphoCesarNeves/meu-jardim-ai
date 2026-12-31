@@ -109,6 +109,30 @@ jobs:
           print("Configured scheduled notification receivers and reboot rescheduling.")
           PY
 
+      - name: Enable Android core library desugaring
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          source = gradle_file.read_text()
+          if "isCoreLibraryDesugaringEnabled = true" not in source:
+              match = re.search(r"(?m)^(\\s*)compileOptions\\s*\\{", source)
+              if not match:
+                  raise SystemExit("Could not locate Android compileOptions block.")
+              indent = match.group(1) + "    "
+              insert_at = match.end()
+              source = source[:insert_at] + "\\n" + indent + "isCoreLibraryDesugaringEnabled = true" + source[insert_at:]
+          dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+          if dependency not in source:
+              source += "\\ndependencies {\\n    " + dependency + "\\n}\\n"
+          if "isCoreLibraryDesugaringEnabled = true" not in source or dependency not in source:
+              raise SystemExit("Core library desugaring configuration is incomplete.")
+          gradle_file.write_text(source)
+          print("Enabled core library desugaring for flutter_local_notifications.")
+          PY
+
       - name: Configure plant launcher icon
         run: bash tool/configure_android_icon.sh
 
