@@ -12,7 +12,7 @@ class CareNotificationService {
   CareNotificationService._();
 
   static final CareNotificationService instance = CareNotificationService._();
-  static const _careEnabledKey = 'meu_jardim_ai.notifications.care';
+  static const _careEnabledKey = 'meu_jardim_ai.notifications.local_care_enabled.v1';
   static const _overdueEnabledKey = 'meu_jardim_ai.notifications.overdue';
   static const _timeKey = 'meu_jardim_ai.notifications.time';
   static const channelId = 'plant_care_reminders';
